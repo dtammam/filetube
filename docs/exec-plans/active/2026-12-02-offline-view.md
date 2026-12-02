@@ -3,9 +3,9 @@ plan: offline-view
 harness: v2 · full (moves the bridge trust boundary)
 branch: plan/offline-view
 anchor: spec
-status: Design
-next: Dean answers the open questions, then the spike
-design: pending
+status: Approved
+next: the spike (step 0), then phase 1
+design: Rulings approved by Dean 2026-12-02 (AskUserQuestion): see Dean's rulings
 gate: pending
 builder: tbd
 ---
@@ -396,18 +396,17 @@ the iOS fetch). Kept: the measurements, the schema draft as input to Phase 1, an
 The iOS release of each phase needs the FileTube release that publishes its bundle; an older server publishes no bundle
 and the app keeps the native screen, so the app can ship first.
 
-## Open questions for Dean
+## Dean's rulings (2026-12-02)
 
-1. When the server cannot be reached, should the app open the offline view by itself (as it opens Downloads today), or
-   show the "can't reach your server" screen with an "Open offline" button?
-2. Videos on day one: play them from the offline view in the native full-screen player (quick, not FileTube-looking), or
-   hold videos until FileTube's own video player works offline (a later phase)?
-3. A skin or setting changed while offline: keep it on the phone only (overwritten by the server's next time online), or
-   sync it back to the server (a new write path, more work)?
-4. Keep the native Downloads screen as the fallback when no offline page is saved yet (recommended), or retire it once the
-   offline view ships?
-5. A server reached over plain http: save its offline page too (the same trust as the live page, but it stays on the
-   phone), or save it only from an https server?
+1. Server unreachable: the app opens the offline view by itself (as it opens Downloads today), with a way to try the
+   server again.
+2. Videos: NOT in the offline view on day one. They wait until FileTube's own video player works offline (a later phase).
+   Until then, downloaded videos stay playable from the native Downloads screen.
+3. A skin or setting changed offline stays on the phone only; the server's settings win again next time online. No new
+   write path.
+4. The native Downloads screen stays as the fallback (no saved offline page yet, or the saved copy fails its check).
+5. A plain-http server's offline page is saved too (same trust as the live page, checked file by file, stays on the
+   phone).
 
 ## Acceptance (for the design gate)
 
