@@ -3,8 +3,8 @@ plan: swipe-feel-and-notif-trash
 harness: v2 · full (a destructive surface: a full swipe moves a file to Trash)
 branch: feat/swipe-full-delete
 anchor: outcome
-status: Gate APPROVED r5 @5837bdef, PR #204 open, not merged
-next: Dean merges and releases v1.411.0, then the device checks (docs/DEVICE-CHECKS.md)
+status: Shipped v1.411.0
+next: Dean's device checks (docs/DEVICE-CHECKS.md, v1.411.0)
 design: Dean's ask 2026-12-02 (below); defaults taken from v1.403.0's approved rulings
 builder: Sonnet
 gate: APPROVED r5 @5837bdef by adversary, qa and security-brief (full)
