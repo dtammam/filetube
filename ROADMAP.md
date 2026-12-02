@@ -832,9 +832,10 @@
 
 - [ ] **The side menu button has no aria-expanded and the closed drawer stays in the tab order (v1.389.0, disclosed)** - a sideways phone's keyboard or screen-reader user cannot tell the drawer's state; sync `aria-expanded` in toggleSidebarMenu / closeSidebarDrawer and make the closed drawer inert. Same-video adopt (dock or Feed to the watch page) does not enter fullscreen while sideways; decide if it should.
 
-- [ ] **Tidy the Cleanup page (Dean, 2026-10-10: "a little messy"; better section headers)** - /cleanup (lib/cleanup/shell.js, the
-  cleanup view): measure first (each section, its header, what it lists, at phone and desktop widths), then clearer headers and
-  grouping.
+- [x] **Tidy the Cleanup page (Dean, 2026-10-10: "a little messy"; better section headers)** - DONE in v1.412.0 (Dean, 2026-12-02: "easier to
+  navigate and easier to clean a section"): each section has Select all and its own Move these to Trash, the count and Move to Trash stay in
+  a bar at the foot of the page, and an index at the top jumps between sections. Collapsible sections, thumbnails and new groups were
+  offered and not chosen.
 
 - [ ] **The error log folds repeats** _(qa gate r1 SUGGESTION, v1.364.0)_ - the boot error recorder (every shell's first head
   script, `ft-boot-errors`) keeps only the LAST 50 entries, so an error that repeats (a timer or animation-frame handler throwing
@@ -1005,6 +1006,24 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 - [x] **yt-dlp prune/mount-loss deep redesign** (#10) — ✅ PARTIALLY CLOSED v1.33.0: Dean's Option C shipped globally (`detectVanishedRoots` — empty-but-present mountpoint = unmount signature, protect don't reap; escape hatch = remove the folder from Settings). Cases 2–3 (changed download-dir orphaning, disabled+transient unmount) remain in the tracker. — treat "a root's entire content vanished at once" as an unmount signature globally so an empty-but-present mountpoint can't reap library entries/watch-progress.
 
 ## Shipped
+
+### v1.412.0 - Clean up: clean a whole section, a bar that stays, a jump index (2026-12-02)
+
+- Dean (2026-12-02): make the Cleanup page "easier to navigate and easier to clean a section"; he chose exactly three changes.
+- Each section: Select all (a stable-width toggle, "N of M selected" for the partial state, never a duplicate's keeper) and Move these to
+  Trash for that section's picked rows. It is the same path as the bar: one confirm with the count and size, a re-read of the shortlist
+  (any dropped id, or a changed reason or keeper, deletes nothing), then one `DELETE /api/videos/<id>` per id, sequential, 401/403 stops,
+  404 counts as gone. No server-side bulk delete; routes.js is unchanged.
+- The bar: the count, size and Move to Trash moved from the toolbar into the multi-select bar's own classes (`select-bar`), fixed at the
+  foot above the tab pill, hidden at zero, with the list's bottom clearance and the mini-player lift published like main.js does.
+- The index: a wrapping row of buttons (Watched, Unopened, Duplicates, Biggest, each with count and size, only non-empty sections, shown
+  from two sections up); a tap `scrollIntoView`s the section, whose `scroll-margin-top` clears the fixed header. Header counts and the
+  index recompute as rows are moved.
+- Also fixed: the "Older than" control was 7 px wider than a 320 px phone and scrolled the page sideways; it now scrolls inside its row.
+- Measured (headless Chromium, 320/390/430/1280): bar 44 px tall, 8 px above the tab pill on a phone; the section buttons are 32 px tall at
+  every width and Select all is 102 px in both states. Disclosed: the last section cannot scroll to the very top when too little follows it;
+  real iOS touch, safe-area and the mini-player lift on a device are not verified here.
+  Plan and evidence: docs/exec-plans/active/2026-12-02-cleanup-sections.md; device checks: docs/DEVICE-CHECKS.md "Clean up sections (v1.412.0)".
 
 ### v1.411.0 - Swipes follow through, and a full swipe on a notification moves it to Trash (2026-12-02)
 
