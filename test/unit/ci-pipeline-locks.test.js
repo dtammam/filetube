@@ -204,8 +204,9 @@ test('docker-publish: single-arch by decision - no QEMU, no platforms key (intak
 });
 
 // ---- T5: TIERED auto-merge (v1.206, Dean 2026-08-29 - REVERSES v1.148's
-// no-auto-merge). Replaces the old "NO auto-merge, ever" lock. Binds the tier
-// split in the workflow + that the machinery is CONTAINED to that one file.
+// no-auto-merge; reworked 2026-12-02 to wait for CI itself: label on pull_request,
+// merge on workflow_run of CI). Binds the tier split, the CI-green + head-sha gates,
+// least privilege, and that the machinery is CONTAINED to that one file.
 const AUTOMERGE = stripped('.github/workflows/dependabot-auto-merge.yml');
 
 test('auto-merge: the machinery is CONTAINED to the dependabot-auto-merge workflow (never in ci/docker-publish/release-notes/dependabot.yml)', () => {
@@ -221,28 +222,84 @@ test('auto-merge: the machinery is CONTAINED to the dependabot-auto-merge workfl
   assert.match(AUTOMERGE, AUTOMERGE_NET, 'the auto-merge workflow is where it lives');
 });
 
-test('auto-merge: acts ONLY on dependabot PRs, via fetch-metadata + gh pr merge --auto', () => {
-  assert.match(AUTOMERGE, /if:\s*github\.actor == 'dependabot\[bot\]'/, 'gated to dependabot as the actor');
+const AUTOMERGE_DOC = yaml.load(raw('.github/workflows/dependabot-auto-merge.yml'));
+
+test('auto-merge: label job runs on every event of a dependabot-authored PR, ADDS only for a dependabot actor, and REMOVES otherwise', () => {
+  assert.match(AUTOMERGE, /if:\s*github\.event_name == 'pull_request' && github\.event\.pull_request\.user\.login == 'dependabot\[bot\]'/, 'label job gated to dependabot-authored PRs');
+  const lab = AUTOMERGE_DOC.jobs.label.steps;
+  assert.strictEqual(lab.find((x) => x.id === 'meta').if, "github.actor == 'dependabot[bot]'", 'metadata only for a dependabot actor');
+  assert.match(lab.find((x) => x.id === 'label').if, /github\.actor == 'dependabot\[bot\]'/, 'the label is added only when the actor is dependabot too');
+  const rm = lab.find((x) => /--remove-label automerge-ok/.test(x.run || ''));
+  assert.ok(rm, 'a step removes the label');
+  assert.match(rm.if, /steps\.label\.outcome != 'success'/, 'removal runs whenever the label step did not add it');
+  assert.match(rm.run, /--remove-label automerge-ok \|\|/, 'a not-present label is tolerated');
   assert.match(AUTOMERGE, /uses:\s*dependabot\/fetch-metadata@/, 'reads the PR metadata');
-  assert.match(AUTOMERGE, /gh pr merge --auto/, 'arms GitHub auto-merge (held until required checks pass)');
+  assert.match(AUTOMERGE, /--add-label automerge-ok/, 'the AUTO tier is marked with the automerge-ok label');
+  assert.doesNotMatch(AUTOMERGE, /--auto\b/, 'no GitHub auto-merge: it only waits for CI when main is branch-protected, and it is not');
+  assert.doesNotMatch(AUTOMERGE, /enablePullRequestAutoMerge/, 'no GraphQL auto-merge either');
 });
 
-test('auto-merge: the AUTO tier EXCLUDES majors, runtime deps, docker, and jsdom (Dean tiers)', () => {
-  // The load-bearing gates in the `if:` condition. Removing any one widens the
-  // auto lane past Dean's tiering. v1.206 fix round (both seats): BOTH arms
-  // gate POSITIVELY on minor/patch - the actions arm was `!= semver-major`,
-  // which fails OPEN on an empty/unknown update-type. No `!= major` gate
-  // survives, and minor/patch each appear once per arm (twice total), so an
-  // unknown update-type fails CLOSED on both arms.
+test('auto-merge: the AUTO tier is npm DEV minor/patch only; majors, runtime deps, docker, jsdom and ALL github-actions bumps are excluded (Dean tiers)', () => {
+  // The load-bearing gates in the label step's `if:` condition. Removing any one widens the
+  // auto lane past Dean's tiering. BOTH arms gate POSITIVELY on minor/patch (an unknown
+  // update-type fails CLOSED); no `!= major` gate survives.
   assert.doesNotMatch(AUTOMERGE, /!=\s*'version-update:semver-major'/, 'no negative != major gate (fail-open removed)');
-  assert.strictEqual((AUTOMERGE.match(/version-update:semver-minor/g) || []).length, 2, 'both arms positively require minor');
-  assert.strictEqual((AUTOMERGE.match(/version-update:semver-patch/g) || []).length, 2, 'both arms positively require patch');
+  assert.strictEqual((AUTOMERGE.match(/version-update:semver-minor/g) || []).length, 1, 'the one (npm) arm positively requires minor');
+  assert.strictEqual((AUTOMERGE.match(/version-update:semver-patch/g) || []).length, 1, 'the one (npm) arm positively requires patch');
+  assert.match(AUTOMERGE, /package-ecosystem == 'npm_and_yarn'/, 'npm is the only ecosystem in the tier');
+  assert.doesNotMatch(AUTOMERGE, /github_actions/, 'a github-actions update can never get the label (a workflow-token merge of a workflows edit is refused)');
   assert.match(AUTOMERGE, /dependency-type == 'direct:development'/, 'npm arm: DEV deps only (runtime = production = manual)');
   assert.match(AUTOMERGE, /!contains\(steps\.meta\.outputs\.dependency-names, 'jsdom'\)/, 'npm arm: never jsdom');
-  // The docker ecosystem never appears in the auto condition -> base-image
-  // bumps (and any docker update) always fall through to manual.
-  const cond = AUTOMERGE.slice(AUTOMERGE.indexOf('if: >'), AUTOMERGE.indexOf('run:'));
+  const cond = AUTOMERGE_DOC.jobs.label.steps.find((x) => x.id === 'label').if;
+  assert.ok(cond.length > 100, 'the tier condition was located');
   assert.doesNotMatch(cond, /package-ecosystem == 'docker'/, 'the Docker ecosystem is never auto-merged');
+});
+
+test('auto-merge: the merge job fires on workflow_run of CI completed, only for a successful pull_request run', () => {
+  assert.deepStrictEqual(AUTOMERGE_DOC.on.workflow_run, { workflows: ['CI'], types: ['completed'] }, 'workflow_run on the CI workflow, completed');
+  const m = AUTOMERGE_DOC.jobs.merge;
+  assert.match(m.if, /github\.event_name == 'workflow_run'/);
+  assert.match(m.if, /workflow_run\.conclusion == 'success'/, 'pre-filter: a successful CI conclusion');
+  assert.match(m.if, /workflow_run\.event == 'pull_request'/, 'pre-filter: a pull_request run');
+});
+
+test('auto-merge: the merge job is label-gated, dependabot-only, open-only, and head-sha matched (--match-head-commit)', () => {
+  const step = AUTOMERGE_DOC.jobs.merge.steps.map((x) => x.run || '').join('\n');
+  assert.match(step, /dependabot\[bot\]/, 'author re-checked through the API');
+  assert.match(step, /automerge-ok/, 'label-gated');
+  assert.match(step, /"\$state" = "open"/, 'open PRs only');
+  assert.match(step, /"\$head" = "\$HEAD_SHA"/, 'the CI run head_sha must equal the PR current head');
+  assert.match(step, /--match-head-commit "\$head"/, 'the merge itself is pinned to that sha');
+  assert.match(step, /gh pr merge "\$pr" "\$style"/, 'merges with the repo-appropriate style');
+  assert.match(step, /commits\/\$head"/, 'the head commit is looked up');
+  assert.match(step, /"\$c_author" != "dependabot\[bot\]"/, 'head commit author must be dependabot');
+  assert.match(step, /"\$c_verified" != "true"/, 'head commit signature must be verified');
+  assert.match(step, /commits\/\$HEAD_SHA\/pulls/, 'empty pull_requests falls back to the commit lookup');
+  assert.match(step, /allow_merge_commit/, 'merge style read from the repo at run time');
+  assert.match(step, /allow_squash_merge/, 'squash is the fallback');
+});
+
+test('auto-merge: green means every CI job succeeded (job list via the API) and the required jobs exist', () => {
+  const step = AUTOMERGE_DOC.jobs.merge.steps.map((x) => x.run || '').join('\n');
+  assert.match(step, /actions\/runs\/\$RUN_ID\/jobs/, 'reads the run jobs, not just the workflow conclusion');
+  assert.match(step, /\$2 != "success"/, 'any non-success (failure, cancelled, skipped) is not green');
+  assert.match(step, /for need in secret-scan audit lint/, 'secret-scan, audit and lint must be present');
+  assert.match(step, /\^ci \\\(/, 'the ci matrix legs must be present');
+  assert.doesNotMatch(step, /visual/, 'visual is a report, never a gate');
+});
+
+test('auto-merge: least privilege, and the workflow_run job NEVER checks out or runs PR code', () => {
+  assert.deepStrictEqual(AUTOMERGE_DOC.permissions, {}, 'top-level permissions are empty');
+  assert.deepStrictEqual(AUTOMERGE_DOC.jobs.label.permissions, { contents: 'read', 'pull-requests': 'write' });
+  assert.deepStrictEqual(AUTOMERGE_DOC.jobs.merge.permissions, { contents: 'write', 'pull-requests': 'write', actions: 'read' });
+  const m = AUTOMERGE_DOC.jobs.merge;
+  for (const st of m.steps) {
+    assert.ok(!(st.uses || '').startsWith('actions/checkout'), 'no checkout in the workflow_run job');
+    assert.ok(!st.uses, 'the merge job runs no third-party/PR action, only the API through gh');
+  }
+  assert.doesNotMatch(JSON.stringify(m.steps), /npm |node |ref:\s*\$\{\{\s*github\.event\.workflow_run\.head/, 'no PR code is run');
+  // Event values reach the script through env, never interpolated into it.
+  assert.doesNotMatch(m.steps.map((x) => x.run || '').join('\n'), /\$\{\{/, 'no expression interpolation inside the run script');
 });
 
 test('auto-merge: the npm group is DEV-ONLY so a grouped PR can never carry a runtime dep past the direct:development gate', () => {

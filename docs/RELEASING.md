@@ -416,40 +416,51 @@ as PRs; see the tiered auto-merge below.
 (bot stops; close open PRs), drop the `audit` job from ci.yml, or
 `git revert` the docker-publish.yml change - all pure config, no data.
 
-## Tiered Dependabot auto-merge (v1.206, reverses v1.148's no-auto-merge)
+## Tiered Dependabot auto-merge (v1.206, reworked 2026-12-02 to wait for CI itself)
 
-A low-risk Dependabot PR that passes full CI (the Node 22 and 24 legs + the audit
-gate) merges itself; a high-risk one waits for Dean.
-`.github/workflows/dependabot-auto-merge.yml` arms `gh pr merge --auto`
-(which GitHub holds until the required checks pass) only for the AUTO tier:
+A low-risk Dependabot PR that passes full CI merges itself; a high-risk one waits
+for Dean. `.github/workflows/dependabot-auto-merge.yml` has two jobs:
 
-- **AUTO** (self-merges once CI is green): a github-actions bump that is not
-  a major, and an npm **dev** dependency (`direct:development`) patch/minor
-  bump that does not touch **jsdom**. The `npm-minor-patch` group is dev-only,
-  so a grouped PR is all-development.
-- **MANUAL** (Dean reviews a short digest): every **major** (any ecosystem);
+1. `label` (on every `pull_request` event of a Dependabot-authored PR): adds the
+   `automerge-ok` label (creating it if missing) only when the actor is
+   `dependabot[bot]` and the tier is AUTO; otherwise removes it, so a human push
+   to a labelled PR drops the label.
+2. `merge` (on `workflow_run`, the "CI" workflow completed): merges the PR only
+   when the CI run succeeded, was a `pull_request` run, the PR is open, authored
+   by `dependabot[bot]`, carries `automerge-ok`, the run's head sha equals the
+   PR's current head, and that head commit is authored by `dependabot[bot]` with a
+   verified signature. (If the CI run lists no PR, it is found by commit.) It reads the run's job list through the API: `secret-scan`,
+   `audit`, `lint` and the `ci (...)` matrix legs must all be `success`; a
+   failure, cancellation or skip is not green. `visual` is a report, never a gate.
+   The merge is pinned with `--match-head-commit`, and uses the repo's merge-commit
+   style when allowed, else squash.
+
+- **AUTO** (labelled, merges itself once CI is green): only an npm **dev**
+  dependency (`direct:development`) patch/minor bump that does not touch
+  **jsdom**. The `npm-minor-patch` group is dev-only, so a grouped PR is
+  all-development.
+- **MANUAL** (Dean reviews a short digest): every **github-actions** bump of any
+  size (a workflow-token merge of a PR that edits `.github/workflows` is refused,
+  as the token cannot hold the `workflows` permission); every **major** (any ecosystem);
   every **runtime** dep (`direct:production` - dotenv/express/mime-types ship
   in the image); the **Docker base image**; and **jsdom** (test-infra the
-  whole suite rides). No workflow step runs for these - the PR just sits.
+  whole suite rides). No label, so the PR just sits.
 
-**Repo settings Dean must enable ONCE.** Until they are set, an AUTO-tier PR's
-merge step ERRORS ("Auto-merge is not allowed for this repository") - so that
-PR shows a failed "Dependabot auto-merge" check and nothing merges; it waits
-for Dean and self-heals the moment the settings are on. (It is NOT a silent
-no-op, and the workflow does no harm - it just cannot complete the merge yet.)
+**No repo settings and no branch protection are needed.** The workflow does not use
+`gh pr merge --auto` (that only waits for CI when `main` requires checks); it does
+the waiting itself. Keeping `main` unprotected also keeps the visual baseline bot
+working, since its workflow-token PRs never run CI normally.
 
-1. Settings -> General -> Pull Requests -> tick **Allow auto-merge** AND
-   **Allow squash merging** (the workflow uses `gh pr merge --auto --squash`,
-   which needs squash enabled).
-2. Settings -> Branches -> add a **branch protection rule** for `main`:
-   "Require status checks to pass before merging", and select the CI checks
-   (the `ci` matrix jobs, `secret-scan` and `audit`; never `visual`, which
-   is a report and never a gate). This is what makes
-   auto-merge WAIT for green CI rather than merge immediately; it also
-   protects `main` for human PRs.
+**Consequences to know.**
+- A merge made with the workflow token starts no push workflows, so `main`'s edge
+  image and the visual baseline refresh do not run for an auto-merged bump until
+  the next human merge. Releases are unaffected (they run on tags).
+- If CI finishes before the label lands, re-run CI to fire the merge check again.
+- The `merge` job runs with a write token on the base repo, so it never checks out
+  or runs PR code; it only reads metadata through the API.
 
-Reverting the auto-merge: delete `.github/workflows/dependabot-auto-merge.yml`
-(and, if desired, the two repo settings) - pure config, no data.
+Reverting the auto-merge: delete `.github/workflows/dependabot-auto-merge.yml` -
+pure config, no data (the `automerge-ok` label can be deleted too).
 
 ## Notes
 

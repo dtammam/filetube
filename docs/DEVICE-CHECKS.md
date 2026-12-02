@@ -19,6 +19,14 @@ Setup: the app's storage page (Downloads, then the storage icon) has "Offline vi
 - [ ] v1.413.0 - Remove: Storage or a song's Remove asks twice (tap again to confirm); removing an album deletes its songs from the phone and from the Downloads screen.
 - [ ] v1.413.0 - Look: change the era or dark mode in FileTube online, then go offline: the offline page uses the same look. A change made on the offline page stays on the phone only.
 
+## Clean up sections (v1.412.0)
+
+- [ ] v1.412.0 - (a) Phone, Clean up: tap a section's Select all: every row in that section turns on and the button reads Select none; "N of M selected" shows under it. Untick one row: the line reads one less and the button offers Select all again. Other sections stay untouched.
+- [ ] v1.412.0 - (b) Select a few rows: a bar with the count, size and Move to Trash rises above the tab pill and stays there as you scroll; the last row is never hidden behind it. Untick everything: it goes away. With the mini player open it rides above the bar.
+- [ ] v1.412.0 - (c) A section's Move these to Trash asks once with that section's count and size; Cancel moves nothing; OK moves only that section's picks to Trash (Settings > Trash shows them), and the rest of your picks stay ticked.
+- [ ] v1.412.0 - (d) The row of buttons under Older than lists only sections that have something; tap one: the page scrolls and the section title lands just under the header, not behind it. At 320 wide nothing scrolls sideways.
+- [ ] v1.412.0 - (e) Desktop: the same bar sits at the foot of the window, and the index buttons jump the same way.
+
 ## Swipes that follow through (v1.411.0)
 
 - [ ] v1.411.0 - (a) iPhone app, notifications: drag a video row left slowly: the buttons widen with your finger. Past about 60% of the row, Delete fills the whole gap, Dismiss folds away, and you feel one tap. Drag back across the point: Dismiss returns and you feel another.
