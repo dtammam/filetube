@@ -254,8 +254,8 @@
   the browse-view Albums/Artists tabs still ask `limit=10000`; (d) `fetchAllRows` stops on an empty page or when `total` is
   reached, but a library that shrinks mid-read leaves `total` above the rows and the loop re-asks until the view tears down;
   (e) the queue resolver's chapter eligibility check has a surviving mutant (the visibility check around it is bound).
-- [ ] **Search outside Music** - videos, podcasts and books get the iPod strip too (Music and the skins list shipped in v1.354).
-- [ ] **Editing the PC's queue from the phone** - reorder, remove (the phone shows and plays the PC's queue since v1.354).
+- [x] **Search outside Music** (Dean, 2026-12-02: solved) - videos, podcasts and books get the iPod strip too (Music and the skins list shipped in v1.354).
+- [x] **Editing the PC's queue from the phone** (Dean, 2026-12-02: solved) - reorder, remove (the phone shows and plays the PC's queue since v1.354).
 - [ ] **Speakers volume: small edges disclosed at v1.353's gate r2** _(adversary + QA, measured)_ - (a) an iPhone or iPad speaker
   that has not played anything yet still reports its stored level, so the phone offers a bar whose level is only stored (the
   player's settable-volume probe runs at the first load; probe a detached element at boot instead); (b) a muted PC whose stored
@@ -565,7 +565,7 @@
 - [ ] **The iOS app (filetube-ios): a host for the web UI** _(Dean, 2026-10-11: committed long-term)_ - decision record docs/references/ios-host.md; contract docs/references/native-bridge.md + native-bridge.v1.schema.json. Spin one: the web half (docs/exec-plans/completed/2026-10-11-native-bridge-web.md) and the Mac spike (docs/references/ios-spike-1.md). Later steps, each its own plan: a native audio engine (only if the in-app web player still has gaps), a native Downloads page (offline), APNs push, widgets, the share sheet, CarPlay, an App Store build.
 - [ ] **Pocket: a black top edge cut like the top of a real iPod** _(Dean, 2026-10-11/12, via the FileTube Root; after offline playback)_ - web only (the Pocket skin's own drawing); no bridge change.
 - [ ] **Pocket hold switch** _(Dean, 2026-10-11/12, via the FileTube Root; after offline playback)_ - while it is on, a transparent layer swallows every touch except the switch itself (pocket play; works in the PWA too). In the app it also asks iOS to defer the edge swipes through an add-only contract addition (e.g. `systemGestures.defer` / `systemGestures.restore`), released on navigation like `statusBar` (native-bridge.md section 6).
-- [ ] **Offline that looks like FileTube (spike, then C, then B)** _(Dean, 2026-10-12; he rarely uses offline, so not urgent)_ - today the no-network experience is the app's plain iOS Downloads screen and player. B (the destination): the app bundles FileTube's own web pages and player and serves them, with the downloaded files and a local download list, from its local scheme, so offline IS FileTube (Pocket, skins, the library pages). C first, as B's first slice (nothing wasted): keep the native Downloads list, play through FileTube's bundled player and Pocket. Step 0 is a small joint spike with the iOS Root: FileTube's player running from the app's local address, offline, with lock-screen controls. Needs on the FileTube side an offline data mode (the phone's catalogue instead of the server) and a plan for the bundled copy's version drift.
+- [ ] **Offline that looks like FileTube (spike, then C, then B)** _(design: [docs/exec-plans/active/2026-12-02-offline-view.md](docs/exec-plans/active/2026-12-02-offline-view.md); Dean, 2026-12-02: a cached web view, a server-published offline page the app saves when online, instead of a copy bundled in the app)_ _(Dean, 2026-10-12; he rarely uses offline, so not urgent)_ - today the no-network experience is the app's plain iOS Downloads screen and player. B (the destination): the app bundles FileTube's own web pages and player and serves them, with the downloaded files and a local download list, from its local scheme, so offline IS FileTube (Pocket, skins, the library pages). C first, as B's first slice (nothing wasted): keep the native Downloads list, play through FileTube's bundled player and Pocket. Step 0 is a small joint spike with the iOS Root: FileTube's player running from the app's local address, offline, with lock-screen controls. Needs on the FileTube side an offline data mode (the phone's catalogue instead of the server) and a plan for the bundled copy's version drift.
 - [x] **Feed reels and speed (moved out of v1.382.0 by Dean, 2026-10-10)** **Shipped v1.383.0 (2026-10-11).** - auto-advance, the
   next card started at a quarter swipe and warmed, a way to the full item from the title, song clips, music under book cards, book
   chapters named as the book names them, Start over redrawing a book card. Plan: `docs/exec-plans/completed/2026-10-10-feed-reels.md`.
@@ -576,7 +576,7 @@
   are valid numerals ("MIX") read as chapter numbers; (e) the reader's own listen bar still says "Chapter <spine + 1>"
   (public/js/read.js): name it by the book's table of contents like the Feed; (f) the 256 KB next-card warm is a server disk warm
   only (the player does not reuse its bytes): measure on the device whether it earns its request.
-- [ ] **Real YouTube comments on the watch page (Dean, 2026-10-10)** - fetch the top 20-30 comments when a video downloads (yt-dlp
+- [x] **Real YouTube comments on the watch page (Dean, 2026-10-10)** (Dean, 2026-12-02: solved) - fetch the top 20-30 comments when a video downloads (yt-dlp
   can write comments; cap them, store per item) and show them where the watch page now shows its mock retro comments
   (public/js/watch.js, the `.ft-fabricated` mock commenters); older downloads through the existing metadata re-pull. Keep the mock
   comments only where no real ones exist (Dean to rule at intake). Privacy and size caps to settle at intake.
@@ -601,7 +601,7 @@
 - [x] **Start over: the hardening the v1.381.0 gate left as suggestions** **Shipped v1.383.0 (2026-10-11).** - (a) a recorded book
   place is bounded by the reader's own 2000-character cfi limit; (b) the flag shape check and a latch-only item bound by tests; (c)
   the confirm reads the stored place before it names it.
-- [ ] **A way back to a Start over's recorded place after its 10 s toast** _(v1.381.0 gate r1, adversary W1: disclosed, not built)_ -
+- [x] **A way back to a Start over's recorded place after its 10 s toast** (Dean, 2026-12-02: solved) _(v1.381.0 gate r1, adversary W1: disclosed, not built)_ -
   Start over records the place it forgets in the feed session (the `moves` entry with `startOver`, `token`, `from`), and Undo
   restores it while the item is unchanged; after the toast closes no screen offers it (the record is only in the database). Options:
   a "Recently started over" row in the Feed picker, or a Restore in History. Measure first how often Dean misses the toast.
@@ -659,7 +659,7 @@
 
 - [x] **Swipe the playing video down to shrink it into the mini player (like the YouTube app)** **Shipped v1.362.0 (2026-10-04).** _(Dean, 2026-10-03: "if I'm watching a video on mobile, I can ... drag from the top left down to the bottom right ... a mechanism to swipe down to reduce to a small view. You can do this in the YouTube app. It would bring it to the mini player. It's equivalent to pressing the home button effectively ... I kind of like that natural feel of like, hey, I'm just tapping the screen and drag it down, like pull it down.")_ - Wanted after v1.361 merges; talk it through first. A pull-down on the picture (phone, inline) that ends in the same state as leaving the watch page (the dock / mini player), ideally following the finger (the picture shrinks toward the corner as you drag, then settles or snaps back). **Kickoff 2026-10-03 (Dean, every default): plan `docs/exec-plans/completed/2026-10-03-minimize-to-mini-player.md`, shipped v1.362.0.** Two more parts in the same wave: a **minimize chevron** on the picture's top-left (inline, always shown, like the YouTube app's down-chevron), and **bigger mini player tap targets** (Dean: "a lot of friction now, especially in a mobile viewport"): the X and play/pause each answer a 44 x 44 touch and look a little bigger. Phone inline only; the pull follows the finger; the page lands where the Home button would. Seams to settle in the design: v1.358's hold-then-drag-down LOCKS 2x (a minimize drag must start WITHOUT a hold), the double-tap skip and the single-tap toggle, the page's own vertical scroll (the wrapper's non-passive touchmove claim), the left-edge swipe-back, faux fullscreen, and LESSONS 7 (no filter / transform effects painted over the playing picture that could black it out on iOS: an animated shrink must be checked on the device).
 
-- [ ] **Speakers: the speaker reports its state with no phone attached** _(v1.356 R9, Dean: shipped the gap as is,
+- [x] **Speakers: the speaker reports its state with no phone attached** (Dean, 2026-12-02: solved) _(v1.356 R9, Dean: shipped the gap as is,
   disclosed)_ - A speaker posts its state only while a phone is attached, so a pause or play AT THE PC after the phone left
   is missing from `GET /api/remote/targets`; a remembered speaker older than the hour can then reattach to a PC paused by
   hand (shown paused, never commanded). Fix: the target posts on play / pause / track change / end even with no controller
@@ -667,7 +667,7 @@
 - [x] **Chore: `bindHandoffToRemote` sits between `shouldShowHandoffCard` and its JSDoc** _(v1.356 gate r2, qa + adversary
   suggestion)_ - public/js/common.js: move the new function above the JSDoc so the comment documents its own function.
   Comment-only; done in v1.357.0.
-- [ ] **Keyboard search for the skins list** _(v1.355 plan, R5)_ - v1.355 gave Music > Search the phone's own keyboard
+- [x] **Keyboard search for the skins list** (Dean, 2026-12-02: solved) _(v1.355 plan, R5)_ - v1.355 gave Music > Search the phone's own keyboard
   (Settings > Mobile player > Keyboard search, experimental, off by default). The skins search (Pocket Extras > Skins >
   Search) stays on the wheel's letter strip on purpose ("nothing else changes"). If Dean likes the keyboard on device,
   the same input (skin-surface.js `kbSync`) can serve the `skinSearch` level; it needs its own tests (the preview follows
@@ -728,7 +728,7 @@
   visual preview grid instead of a long text list, "recent" / "favourites" at the top, and a search or
   filter for the long tail. Measure the current list (count, scroll length on a phone) first.
 
-- [ ] **Real battery level in the pocket skins' status bar** (Dean, 2026-09-24: "if it's possible for
+- [x] **Real battery level in the pocket skins' status bar** (Dean, 2026-12-02: solved) (Dean, 2026-09-24: "if it's possible for
   a PWA or a web app to query the device for battery and show that battery instead of just an
   arbitrary 80%"; deferred the same night: "I don't want to make this more complex right now").
   Shape: where `navigator.getBattery()` exists (Chromium: desktop Chrome / Edge, Android) the
