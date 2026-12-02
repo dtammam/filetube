@@ -13013,11 +13013,22 @@ html[data-era-flourish="on"] .ft-unfabricated {
   margin-bottom: var(--space-4);
 }
 .cleanup-toolbar h2 { margin: 0; }
-.cleanup-toolbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); }
-.cleanup-summary { font: var(--t-callout); color: var(--ink-2); }
 .cleanup-blurb { margin: 0 0 var(--space-5); color: var(--ink-2); }
-.cleanup-days { margin-bottom: var(--space-6); }
-.cleanup-group { margin-bottom: var(--space-8); }
+/* the four day choices are wider than a 320 px phone (7 px of sideways page scroll, measured v1.412): the control scrolls inside its own row instead */
+.cleanup-days { margin-bottom: var(--space-6); overflow-x: auto; max-width: 100%; }
+/* v1.412: the index of sections (ui-buttons that wrap), and a section's own tools row. The bar at the foot is the
+   multi-select bar's own .select-bar (placement, dock lift and tokens shared, never copied). */
+.cleanup-index { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-6); }
+.cleanup-group {
+  margin-bottom: var(--space-8);
+  /* a jump lands with the heading below the fixed header and its safe area (the window is the scroller) */
+  scroll-margin-top: calc(var(--header-h) + env(safe-area-inset-top) + var(--space-4));
+}
+.cleanup-group-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.cleanup-group-count { flex: 1 0 100%; font: var(--t-callout); color: var(--ink-2); } /* its own line, always there: no shift on the first tick */
+/* the fixed bar must not cover the last section: one bar of clearance under the list (the select-mode grid's rule) */
+.cleanup-groups.has-bar { margin-bottom: calc(var(--space-16) * 4); }
+html.has-player-dock .cleanup-groups.has-bar { margin-bottom: calc(var(--space-16) * 4 + var(--player-dock-h, 0px)); }
 .cleanup-group-title { margin: 0 0 var(--space-2); }
 .cleanup-group-blurb { margin: 0 0 var(--space-3); color: var(--ink-2); font: var(--t-callout); }
 
