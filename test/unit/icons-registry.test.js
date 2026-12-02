@@ -112,6 +112,7 @@ test('every shell that draws a sprite icon loads icons.js in <head> and injects 
   for (const f of shells) {
     const html = fs.readFileSync(f, 'utf8');
     if (!/href="#i-/.test(html)) continue;
+    if (require('../helpers/shell-census').exempt(f, 'icons-inline-inject')) continue; // v1.413.0: the offline page's CSP forbids the inline script (the exemption list says why)
     checked++;
     const head = html.slice(0, html.indexOf('</head>'));
     assert.match(head, /<script src="\/js\/icons\.js"><\/script>/, `${path.basename(f)} loads icons.js in <head>`);

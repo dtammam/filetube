@@ -136,6 +136,7 @@ test('inImmersiveMode covers the staged shape (fullscreen element = the host\'s 
 test('all 9 shells carry #fs-stage exactly once, outside #view-root', () => {
   const pub = path.join(__dirname, '..', '..', 'public');
   const shells = fs.readdirSync(pub).filter((f) => f.endsWith('.html'))
+    .filter((f) => !require('../helpers/shell-census').exempt(f, 'fs-stage-census')) // v1.413.0: the offline page is counted by offline-bundle.test.js
     .filter((f) => fs.readFileSync(path.join(pub, f), 'utf8').includes('id="player-dock"'));
   assert.strictEqual(shells.length, 9, 'the dock-carrying shells (machine-derived; +tv.html in v1.195)');
   for (const f of shells) {

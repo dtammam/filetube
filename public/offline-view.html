@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+  <title>FileTube Offline</title>
+  <!-- v1.413.0 offline view (plan docs/exec-plans/active/2026-12-02-offline-view.md D1, D2, D6). The iOS app saves this page and the files it
+       loads (lib/offline/bundle-files.js) from the user's own server and serves them from filetube-offline://app with the CSP below as a
+       header too. It never calls /api: the library arrives over the bridge (librarySnapshot) and audio plays in the app's native engine. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/ui.css">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/offline.css">
+  <script src="/js/host-adapter.js"></script>
+  <script src="/js/offline-boot.js"></script>
+  <!-- the icon registry; the sprite is injected by offline-boot.js (an external script: the inline form the other shells use is a CSP violation here) -->
+  <script src="/js/icons.js"></script>
+</head>
+<body class="offline-view">
+  <header class="ov-header">
+    <a class="logo ov-logo" aria-label="FileTube">File<span class="tube">Tube</span></a>
+    <span class="ov-status">Offline</span>
+    <button type="button" class="ui-btn ui-btn--secondary ui-btn--sm ov-online" id="ov-online"><span class="ui-btn__label">Try the server again</span></button>
+  </header>
+  <div class="ov-banner" id="ov-banner" hidden>
+    <span>The network is back.</span>
+    <button type="button" class="ui-btn ui-btn--primary ui-btn--sm" id="ov-banner-go"><span class="ui-btn__label">Open FileTube</span></button>
+  </div>
+  <nav class="ov-tabs" role="tablist" aria-label="Offline library">
+    <button type="button" role="tab" id="ov-tab-music" class="ui-btn ui-btn--plain ui-btn--sm ov-tab" aria-selected="true"><span class="ui-btn__label">Music</span></button>
+    <button type="button" role="tab" id="ov-tab-podcasts" class="ui-btn ui-btn--plain ui-btn--sm ov-tab" aria-selected="false"><span class="ui-btn__label">Podcasts</span></button>
+    <button type="button" role="tab" id="ov-tab-storage" class="ui-btn ui-btn--plain ui-btn--sm ov-tab" aria-selected="false"><span class="ui-btn__label">Storage</span></button>
+  </nav>
+  <main id="view-root" class="ov-main">
+    <div id="player-slot"></div>
+    <div id="ov-empty" class="ov-empty" hidden>Nothing downloaded for this server yet.</div>
+    <div id="ov-list"></div>
+    <section id="ov-storage" class="ov-storage" hidden></section>
+  </main>
+
+  <div id="player-dock" hidden></div>
+  <div id="fs-stage"></div>
+
+  <template id="player-host-template"></template>
+
+  <script src="/js/player-support.js"></script>
+  <script src="/js/body-scroll-lock.js"></script>
+  <script src="/js/ambient.js"></script>
+  <script src="/js/native-audio.js"></script>
+  <script src="/js/offline-data.js"></script>
+  <script src="/js/offline-player-template.js"></script>
+  <script src="/js/player.js"></script>
+  <script src="/js/offline-view.js"></script>
+</body>
+</html>
