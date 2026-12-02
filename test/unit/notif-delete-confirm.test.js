@@ -324,6 +324,134 @@ test('FLIP: with reduced motion the row just goes (no transform marks)', async (
 });
 
 
+// ---- gate r1 (v1.411.0): the full-swipe contract (end in removal or restore) on EVERY caller path, one Undo, the guards ----
+const swipeBack = (h, id) => !h.wrap(id).classList.contains('is-committed') && h.wrap(id).style.getPropertyValue('--swipe-x') === '0px';
+
+test('gate r1 W1: an engine row\'s full swipe whose dismiss fails brings the row back (not stuck slid off) and says so', async () => {
+  const h = await mountBell({ route: (m, u) => (u === '/api/notifications/dismiss' ? res(500, {}) : null) });
+  const toasts = toastLog(h);
+  try {
+    await h.open();
+    fullSwipe(h, 44);
+    assert.ok(h.wrap(44).classList.contains('is-committed'), 'slid off while the request is out');
+    await until(() => toasts.length > 0, 'the toast');
+    assert.deepStrictEqual(toasts.map((t) => t.m), ['Could not dismiss the notification.']);
+    assert.ok(h.row(44) && swipeBack(h, 44), 'the row is back at rest');
+  } finally { await h.teardown(); }
+});
+
+test('gate r1 W1: a full swipe on a row whose DISMISS is already in flight (busy) restores at once, and again leaves it usable after the failure', async () => {
+  let fail;
+  const h = await mountBell({ route: (m, u) => (u === '/api/notifications/dismiss' ? new Promise((r) => { fail = () => r(res(500, {})); }) : null) });
+  const toasts = toastLog(h);
+  try {
+    await h.open();
+    h.click((await h.openMenu(44))['Dismiss']);
+    await until(() => h.dismissals().length === 1, 'the menu dismiss sent');
+    await until(() => !h.menuItems(), 'the menu to close');
+    fullSwipe(h, 44);   // dismissRow's busy branch
+    assert.ok(swipeBack(h, 44), 'restored at once: the busy early return does not strand it');
+    assert.strictEqual(h.dismissals().length, 1, 'no second request');
+    fail();
+    await until(() => toasts.length > 0, 'the failure toast');
+    assert.ok(h.row(44) && swipeBack(h, 44));
+  } finally { await h.teardown(); }
+});
+
+test('gate r1 W1 / W4: a full swipe Delete on a row with a dismiss in flight restores at once (trashNow\'s busy branch) and sends no DELETE', async () => {
+  let fail;
+  const h = await mountBell({ route: trashRoutes((m, u) => (u === '/api/notifications/dismiss' ? new Promise((r) => { fail = () => r(res(500, {})); }) : null)) });
+  const toasts = toastLog(h);
+  try {
+    await h.open();
+    h.click((await h.openMenu(41))['Dismiss']);
+    await until(() => h.dismissals().length === 1, 'the menu dismiss sent');
+    await until(() => !h.menuItems(), 'the menu to close');
+    fullSwipe(h, 41);
+    assert.ok(swipeBack(h, 41), 'restored at once');
+    assert.deepStrictEqual(h.deletes(), [], 'the busy guard: no DELETE');
+    fail();
+    await until(() => toasts.length > 0, 'the failure toast');
+    assert.ok(h.row(41) && swipeBack(h, 41));
+  } finally { await h.teardown(); }
+});
+
+test('gate r1 W4: while a trash is in flight, a full swipe on that row sends no second DELETE and the row is not left slid off (the busy guard)', async () => {
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const h = await mountBell({ route: (m, u) => (m === 'DELETE' && u.indexOf('/api/videos/') === 0 ? held.then(() => res(200, { success: true, trashed: true, trashId: 'T1' })) : null) });
+  toastLog(h);
+  try {
+    await h.open();
+    h.click((await h.openMenu(41))['Delete file']);
+    h.click((await h.waitConfirm()).ok);
+    await until(() => h.deletes().length === 1, 'the first DELETE');
+    await wait(450);
+    fullSwipe(h, 41);
+    await wait(40);
+    assert.strictEqual(h.deletes().length, 1, 'still one DELETE');
+    assert.ok(swipeBack(h, 41), 'the refused swipe restored the row');
+    assert.strictEqual(h.confirm(), null);
+    release();
+    await until(() => !h.row(41), 'the row to leave');
+  } finally { await h.teardown(); }
+});
+
+test('gate r1 W4: a swipe released after the panel closed does not trash (the openCtl guard) and leaves no slid-off row', async () => {
+  const h = await mountBell({ route: trashRoutes() });
+  toastLog(h);
+  try {
+    await h.open();
+    const el = h.row(41);
+    h.pe('pointerdown', el, { x: 380, id: 5 });
+    h.pe('pointermove', el, { x: 350, id: 5 });
+    h.pe('pointermove', el, { x: 100, id: 5 });
+    h.bell.click();   // the panel closes under the finger
+    await until(() => !h.panel().classList.contains('is-open'), 'the panel to close');
+    h.pe('pointerup', el, { x: 100, id: 5 });
+    await wait(60);
+    assert.deepStrictEqual(h.deletes(), [], 'nothing trashed');
+    const w = el.parentNode;
+    assert.ok(!(w && w.classList && w.classList.contains('is-committed') && el.isConnected), 'a row still on the page is not left slid off');
+  } finally { await h.teardown(); }
+});
+
+test('gate r1 W2: only the NEWEST swipe trash offers Undo (the previous Undo toast is dismissed), and it restores the newest', async () => {
+  const h = await mountBell({ route: (m, u) => (m === 'DELETE' && u.indexOf('/api/videos/') === 0 ? res(200, { success: true, trashed: true, trashId: 'T-' + decodeURIComponent(u.split('/').pop()) }) : null) });
+  const shown = [];
+  h.w.showToast = (m, action) => { const t = { m, action, dismissed: false, dismiss() { t.dismissed = true; } }; shown.push(t); return t; };
+  try {
+    await h.open();
+    fullSwipe(h, 41);
+    await until(() => !h.row(41), 'A to leave');
+    await wait(450);
+    fullSwipe(h, 42);
+    await until(() => !h.row(42), 'B to leave');
+    const undos = shown.filter((t) => t.action && !t.dismissed);
+    assert.strictEqual(undos.length, 1, 'one live Undo');
+    assert.ok(shown[0].dismissed, 'A\'s Undo toast was dismissed');
+    undos[0].action.onAction();
+    await until(() => restores(h).length === 1, 'the restore');
+    assert.deepStrictEqual(restores(h).map((c) => c.url), ['/api/trash/' + encodeURIComponent('T-Vídeo-Two') + '/restore'], 'B\'s trash id');
+  } finally { await h.teardown(); }
+});
+
+test('gate r1 W4: no trashId (media) or a podcast that was already gone means NO Undo, with the honest message', async () => {
+  const h = await mountBell({ route: (m, u) => (m === 'DELETE' && u.indexOf('/api/podcasts/episodes/') === 0 ? res(200, { ok: true, status: 'deleted-on-disk' }) : null) });
+  const toasts = toastLog(h);
+  try {
+    await h.open();
+    fullSwipe(h, 41);   // the default route: { success, trashed } and no trashId
+    await until(() => !h.row(41), 'the row to leave');
+    assert.strictEqual(toasts[0].action, undefined, 'no trashId: nothing to restore, no Undo');
+    await wait(450);
+    fullSwipe(h, 43);
+    await until(() => !h.row(43), 'the episode row to leave');
+    assert.deepStrictEqual([toasts[1].m, toasts[1].action], ['The file was already gone.', undefined]);
+  } finally { await h.teardown(); }
+});
+
+
 test('swipe then tap the row content: only closes the row - no navigation, no mark-read, no delete', async () => {
   const h = await mountBell();
   try {

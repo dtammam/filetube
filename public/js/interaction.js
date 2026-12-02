@@ -22,7 +22,7 @@
 //                 release leaves the stretched gap for the buttons' own width; ui.css eases it back to 1
 //   --flip-x / --flip-y  on an element flipReflow moved (v1.411.0): where it WAS, relative to where it is now
 // State classes it toggles on div.ui-swipe: is-open, is-dragging, is-committing (a drag past the
-// full-swipe point: the full-swipe action fills the gap, the others collapse) and is-committed (a
+// full-swipe point: the full-swipe action fills the gap, the others fade) and is-committed (a
 // full swipe was released: the content has slid off the left edge, waiting for the caller) and, for one
 // frame at a release, is-settling. flipReflow stamps ui-flip / ui-flip--run on the siblings it eases.
 //
@@ -62,6 +62,10 @@
 //   - `opts.enabled` (optional, read when a press starts, at the lock and at release):
 //     false = this surface takes no swipe right now (select mode, a menu is up). A
 //     drag already running when it turns false snaps back and fires nothing.
+//   - THE CONTRACT: a full-swipe `onSelect` MUST end in the row's removal (the caller takes it out of the
+//     page, which destroys this controller) or in `sel.restore()` (also ctrl.restore()), on EVERY path:
+//     a refusal, a failed request, an early return, a busy row, a vanished item. A committed row takes no
+//     press and has pointer-events none, so a path that does neither strands it slid off the screen.
 //   - A committed full swipe (v1.411.0) slides the content off the left edge instead of snapping
 //     closed first. The caller's onSelect gets `restore()` (also ctrl.restore()) to bring the row
 //     back if the action fails; until then the row takes no new press. The commit cue (is-committing)
@@ -759,12 +763,24 @@
   // with a transform, so the list closes up instead of jumping. No height or layout transition (ui-lint bans
   // them): the item is gone at once and only transforms play. prefers-reduced-motion: the mutation just runs.
   var FLIP_MS = 280;   // --dur-sheet
+  var flipTimers = typeof WeakMap === 'function' ? new WeakMap() : null;   // container -> the pending cleanup
+  function clearFlip(k) {
+    k.classList.remove('ui-flip', 'ui-flip--run');
+    k.style.removeProperty('--flip-x');
+    k.style.removeProperty('--flip-y');
+  }
   function flipReflow(container, mutate, opts) {
     opts = opts || {};
     var win = winOf(docOf(container, opts), opts);
     var reduced = false;
     try { reduced = !!(win && typeof win.matchMedia === 'function' && win.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (_) { /* no media query: animate */ }
     if (!container || reduced) { mutate(); return; }
+    var cancel = win && typeof win.clearTimeout === 'function' ? win.clearTimeout.bind(win) : clearTimeout;
+    // A run still easing (an earlier removal within FLIP_MS) is ended first: its items are measured at their
+    // real spots, and its timer cannot clear this run's marks.
+    var pending = flipTimers && flipTimers.get(container);
+    if (pending !== undefined && pending !== null) { cancel(pending); flipTimers.delete(container); }
+    Array.prototype.forEach.call(container.children, clearFlip);
     var kids = Array.prototype.slice.call(container.children);
     var before = kids.map(function (k) { var r = k.getBoundingClientRect(); return { x: r.left, y: r.top }; });
     mutate();
@@ -785,13 +801,11 @@
     void container.offsetWidth;   // commit the from-state, then let the transition run
     moved.forEach(function (k) { k.classList.add('ui-flip--run'); });
     var setT = win && typeof win.setTimeout === 'function' ? win.setTimeout.bind(win) : setTimeout;
-    setT(function () {
-      moved.forEach(function (k) {
-        k.classList.remove('ui-flip', 'ui-flip--run');
-        k.style.removeProperty('--flip-x');
-        k.style.removeProperty('--flip-y');
-      });
+    var timer = setT(function () {
+      if (flipTimers) flipTimers.delete(container);
+      moved.forEach(clearFlip);
     }, FLIP_MS + 40);
+    if (flipTimers) flipTimers.set(container, timer);
   }
 
   var api = {

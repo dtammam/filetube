@@ -3751,7 +3751,7 @@ const PreviewCards = (function () {
           onSelect: (sel) => {
             // The item is read from THIS card's own data-id now, never an index or a value from setup.
             const live = cardItemOf(card);
-            if (!live) return;
+            if (!live) { if (sel && typeof sel.restore === 'function') sel.restore(); return; } // never strand a slid-off card
             // A full swipe has already slid the card off the left edge; sel.restore() brings it back on a refusal.
             if (en.id === 'delete') trashCardFromSwipe(card, live, sel && sel.restore);
             else runCardAction(en.id, card, live);
@@ -3790,7 +3790,7 @@ const PreviewCards = (function () {
     // S1 / S3 / S6: today's Move to Trash for THIS item, without the confirm, then the Undo toast.
     async function trashCardFromSwipe(card, item, restoreSwipe) {
       const id = String(item.id);
-      if (swipeTrashing.has(id)) return;
+      if (swipeTrashing.has(id)) { if (typeof restoreSwipe === 'function') restoreSwipe(); return; } // one gesture, one request; the card is not left slid off
       swipeTrashing.add(id);
       // Where it goes back, saved before it leaves (its neighbours by id, nearest first).
       const ids = currentItems.map((it) => String(it.id));

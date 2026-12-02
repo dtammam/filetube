@@ -1287,3 +1287,47 @@ test('flipReflow v1.411: reduced motion runs the mutation and plays nothing; an 
   I.flipReflow(dom2.window.document.getElementById('c'), () => { dom2.window.document.getElementById('a').remove(); }, { win: WIN, doc: dom2.window.document });
   assert.ok(!dom2.window.document.getElementById('b').classList.contains('ui-flip'), 'nothing moved: nothing to ease');
 });
+
+test('swipeRow v1.411 gate r1: restore() on a row that is not committed does nothing (a late restore never closes an open row)', (t) => {
+  const s = setup(t);
+  const c = mkDanger(s, []);
+  drag(s, [390, 380, 230]);   // 160px: parks open
+  assert.equal(c.isOpen(), true);
+  c.restore();
+  assert.equal(c.isOpen(), true, 'still open');
+  assert.equal(offsetOf(s), '-160px');
+  c.destroy();
+  assert.doesNotThrow(() => c.restore(), 'a late restore after destroy is a no-op');
+});
+
+test('flipReflow v1.411 gate r1: an overlapping run strips the earlier marks and its timer cannot clear the new ones', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const dom = new JSDOM('<!doctype html><body><div id="c"><div id="a"></div><div id="b"></div><div id="d"></div><div id="e"></div></div></body>');
+  const doc = dom.window.document;
+  const c = doc.getElementById('c');
+  const pos = new Map();
+  const place = () => Array.from(c.children).forEach((k, i) => pos.set(k, { top: i * 64, left: i * 10 }));
+  place();
+  dom.window.Element.prototype.getBoundingClientRect = function () {
+    const p = pos.get(this) || { top: 0, left: 0 };
+    return { left: p.left, top: p.top, width: 100, height: 64, right: p.left + 100, bottom: p.top + 64 };
+  };
+  const win = { setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (id) => clearTimeout(id), matchMedia: () => ({ matches: false }) };
+  const b = doc.getElementById('b');
+  const d = doc.getElementById('d');
+  const e = doc.getElementById('e');
+  I.flipReflow(c, () => { doc.getElementById('a').remove(); place(); }, { win, doc });
+  assert.equal(b.style.getPropertyValue('--flip-x'), '10px', 'both axes are marked');
+  assert.equal(b.style.getPropertyValue('--flip-y'), '64px');
+  t.mock.timers.tick(200);   // the first run is still easing
+  I.flipReflow(c, () => { b.remove(); place(); }, { win, doc });
+  assert.ok(d.classList.contains('ui-flip') && d.classList.contains('ui-flip--run'), 'the second run marks d');
+  t.mock.timers.tick(120);   // past the FIRST run's timer (320 ms), before the second's (200 + 320)
+  assert.ok(d.classList.contains('ui-flip') && e.classList.contains('ui-flip'), 'the first run\'s timer did not clear the second run\'s marks');
+  t.mock.timers.tick(300);
+  for (const k of [d, e]) {
+    assert.ok(!k.classList.contains('ui-flip') && !k.classList.contains('ui-flip--run'), 'cleared at the end');
+    assert.equal(k.style.getPropertyValue('--flip-x'), '', 'x cleared');
+    assert.equal(k.style.getPropertyValue('--flip-y'), '', 'y cleared');
+  }
+});

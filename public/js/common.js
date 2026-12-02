@@ -4652,8 +4652,12 @@ function injectNotificationBellIfEnabled() {
       // browser, absent under the jsdom harness so a failure-path toast's auto-dismiss timer
       // never outlives a test's document.
       const showToastSafe = (msg, action) => {
-        if (typeof window !== 'undefined' && typeof window.showToast === 'function') window.showToast(msg, action);
+        if (typeof window !== 'undefined' && typeof window.showToast === 'function') return window.showToast(msg, action);
+        return null;
       };
+      // The newest swipe-trash toast: only it offers Undo (the toast names no title, so an older Undo left on
+      // screen beside a newer trash would restore a different item than the one just removed).
+      let swipeUndoToast = null;
 
       // Rows with a request in flight (a dismiss or a delete): every other path on that row
       // is a no-op until it settles.
@@ -4661,8 +4665,11 @@ function injectNotificationBellIfEnabled() {
 
       // DISMISS - not destructive (D4.8): no confirm. NON-OPTIMISTIC (v1.54 law): the row
       // leaves only on a confirmed 2xx; a failure keeps it and allows a retry.
-      const dismissRow = (m, row) => {
-        if (busyRows.has(row) || !row.isConnected) return;
+      // `sel` is the swipe's selection, when the swipe called it: a FULL swipe has slid the row off the left edge
+      // and the contract (interaction.js header) is that every path ends in a removal or sel.restore().
+      const dismissRow = (m, row, sel) => {
+        const restore = sel && typeof sel.restore === 'function' ? sel.restore : null;
+        if (busyRows.has(row) || !row.isConnected) { if (restore) restore(); return; }
         busyRows.add(row);
         fetch('/api/notifications/dismiss', {
           method: 'POST',
@@ -4675,18 +4682,11 @@ function injectNotificationBellIfEnabled() {
           })
           .catch(() => {
             busyRows.delete(row);
+            if (restore) restore();
             showToastSafe('Could not dismiss the notification.');
           });
       };
 
-      // DELETE FILE - DESTRUCTIVE (D8.3, full gate). Every path (the menu item, the swipe's
-      // Delete button) lands here, and NOTHING reaches the delete request unless ui.confirm
-      // resolved exactly `true`: Cancel, Esc, the scrim, Close, the panel closing (the
-      // signal) and a late tap on a closing dialog all resolve false. One confirm at a time
-      // for the whole panel; a row with a request in flight asks nothing. The request is
-      // the SAME one the v1.161 button sent: DELETE /api/videos/:id (-> Trash, recoverable;
-      // a podcast row: DELETE /api/podcasts/episodes/:id, v1.376.0),
-      // then a best-effort dismiss of the row's notification.
       // The one trash path behind every Delete (v1.411.0): the confirmed row-menu path and the swipe's
       // no-question path both land here, so they send the same request and handle the answer the same way.
       // `fast` (the swipe's full swipe or its revealed Delete button, Dean's ruling 2026-12-02) answers with
@@ -4717,7 +4717,8 @@ function injectNotificationBellIfEnabled() {
               const restoreUrl = !trashed ? null
                 : (isPodcast ? '/api/podcasts/episodes/' + encodeURIComponent(m.mediaId) + '/restore'
                   : '/api/trash/' + encodeURIComponent(data.trashId) + '/restore');
-              showToastSafe(message, restoreUrl ? { label: 'Undo', onAction: () => undoTrash(isPodcast, restoreUrl) } : undefined);
+              if (swipeUndoToast && typeof swipeUndoToast.dismiss === 'function') swipeUndoToast.dismiss();
+              swipeUndoToast = showToastSafe(message, restoreUrl ? { label: 'Undo', onAction: () => undoTrash(isPodcast, restoreUrl) } : undefined);
             } else if (isPodcast) showToastSafe('Moved to Trash');
             else if (typeof deleteResultToast === 'function') showToastSafe(deleteResultToast(data));
             return removeNotifRowReconcile(row);
@@ -4748,12 +4749,20 @@ function injectNotificationBellIfEnabled() {
       const trashNow = (m, row, sel) => {
         const restore = sel && typeof sel.restore === 'function' ? sel.restore : null;
         if (!notifRowHasItem(m) || busyRows.has(row) || !row.isConnected || !openCtl || openCtl.signal.aborted) {
-          if (restore && !busyRows.has(row)) restore();
+          if (restore) restore();   // a refused full swipe never strands the row slid off
           return;
         }
         trashItem(m, row, { restore });
       };
 
+      // DELETE FILE - DESTRUCTIVE (D8.3, full gate). The row MENU's Delete (this function) is the one path that
+      // asks: NOTHING reaches the delete request from it unless ui.confirm resolved exactly `true` (Cancel, Esc,
+      // the scrim, Close, the panel closing (the signal) and a late tap on a closing dialog all resolve false).
+      // The swipe's paths (trashNow: a full swipe, the revealed Delete button) skip the confirm by Dean's ruling
+      // of 2026-12-02 and answer with an Undo toast instead. One confirm at a time for the whole panel; a row
+      // with a request in flight asks nothing. The request is the SAME one the v1.161 button sent:
+      // DELETE /api/videos/:id (-> Trash, recoverable; a podcast row: DELETE /api/podcasts/episodes/:id,
+      // v1.376.0), then a best-effort dismiss of the row's notification.
       let confirmOpen = false;
       const requestDelete = (m, row) => {
         if (!notifRowHasItem(m)) return; // an engine event has no file
@@ -4901,7 +4910,7 @@ function injectNotificationBellIfEnabled() {
         // dangerFullSwipe: true and its guards). The row MENU's Delete keeps its confirm (requestDelete).
         // A row with no file (an engine event) has no Delete: its full swipe only dismisses.
         const hasItem = notifRowHasItem(m);
-        const actions = [{ id: 'dismiss', label: 'Dismiss', kind: 'neutral', onSelect: () => dismissRow(m, row) }];
+        const actions = [{ id: 'dismiss', label: 'Dismiss', kind: 'neutral', onSelect: (sel) => dismissRow(m, row, sel) }];
         if (hasItem) actions.push({ id: 'delete', label: 'Delete', kind: 'danger', onSelect: (sel) => trashNow(m, row, sel) });
         h.swipe = FI.swipeRow(row, hasItem
           ? { fullSwipe: 'delete', dangerFullSwipe: true, actions }

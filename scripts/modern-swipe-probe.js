@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-/* global document, window, requestAnimationFrame, cancelAnimationFrame, PointerEvent, getComputedStyle */
+/* global document, window, requestAnimationFrame, cancelAnimationFrame, PointerEvent, getComputedStyle, DOMMatrix */
 // v1.403.0 swipe to Trash on Modern home (plan 2026-11-05-modern-swipe-trash): the real-browser proof of the plan's W3.
 // It boots the real server on a scratch library (real files, real ids, a podcast episode), opens Modern home and drives
 // the swipe the way a finger or a mouse does, checking the SERVER's record after every destructive step:
@@ -553,6 +553,30 @@ async function runWidths(env, engine) {
     const f = fullDist(m);
     const p = 100 * f / m.rowW;
     report(f < m.rowW && p <= (width <= 480 ? 75 : 85) /* the smallest phone: 200 px of a 288 px card (69%), 72.5% under desktop WebKit's 12 px classic scrollbar; 390 is held to the plan's 65% in runSize */ && f - m.actionsW >= MARGIN, `${engine} width ${width}: card ${m.rowW.toFixed(0)} px, actions ${m.actionsW} px, full swipe at ${f.toFixed(0)} px (${p.toFixed(1)}%), buttons ${JSON.stringify(m.btnW)}`);
+    // v1.411.0 (gate r1 QA S3): the revealed buttons MID-DRAG with a real held mouse, before and after the full-swipe
+    // point: one height and one top for every button (a button never deforms), and no reflow at the crossing
+    // (the fold is opacity and transform only, so every button keeps its box).
+    if ([320, 390, 430, 820].includes(width)) {
+      const card = await cardAt(r, 2);
+      const p0 = leftPath(card, 0);
+      const read = () => r.page.evaluate((i) => {
+        const w = document.querySelectorAll('#video-grid .video-card[data-id]')[i].parentNode;
+        return { committing: w.classList.contains('is-committing'), boxes: Array.from(w.querySelectorAll('.ui-swipe__action')).map((b) => { const q = b.getBoundingClientRect(); return { w: Math.round(q.width), h: Math.round(q.height), t: Math.round(q.top) }; }) };
+      }, 2);
+      await r.page.mouse.move(p0.x0, p0.y0);
+      await r.page.mouse.down();
+      await r.page.mouse.move(p0.x0 - (m.actionsW + 16), p0.y0, { steps: 8 });
+      const a = await read();
+      await r.page.mouse.move(p0.x0 - (f + 12), p0.y0, { steps: 8 });
+      const b = await read();
+      await r.page.mouse.move(p0.x0 - 20, p0.y0, { steps: 8 });   // back short of the buttons: the release closes, nothing is trashed
+      await r.page.mouse.up();
+      // widths follow the finger (the buttons share the gap), so they are not compared across the two points; what must hold at
+      // the crossing is that nothing collapses or moves: the same buttons, one shared width in each row of them, the same tops and heights.
+      const noReflow = a.boxes.length === b.boxes.length && a.boxes.every((x, i) => x.h === b.boxes[i].h && x.t === b.boxes[i].t && b.boxes[i].w >= x.w - 1)
+        && new Set(a.boxes.map((x) => x.w)).size === 1 && new Set(b.boxes.map((x) => x.w)).size === 1;
+      report(!a.committing && b.committing && a.boxes.every((x) => x.w > 0 && x.h > 0) && noReflow, `${engine} width ${width} mid-drag: before the point ${JSON.stringify(a.boxes)}, past it (is-committing ${b.committing}) ${JSON.stringify(b.boxes)}`);
+    }
     await r.browser.close();
   }
 }
@@ -571,8 +595,8 @@ async function runEdges(env, engine) {
     await swipeLeft(r, c, fullDist(m) + 8);
     const t = await waitToast(r, /read-only/);
     await sleep(400);
-    const st = await r.page.evaluate((id) => { const x = Array.from(document.querySelectorAll('#video-grid .video-card[data-id]')).find((n) => n.getAttribute('data-id') === id); const w = x.parentNode; return { cls: w.className, shown: w.getBoundingClientRect().height > 0 }; }, c.id);
-    report(/read-only/.test(t) && st.shown && !/is-leaving|is-gone/.test(st.cls) && (await gridOrder(r)).join() === order0.join() && serverIds(env).size === before.size, `${tag} a refused Trash (409): toast "${t}", the card is back and visible (${st.cls})`);
+    const st = await r.page.evaluate((id) => { const x = Array.from(document.querySelectorAll('#video-grid .video-card[data-id]')).find((n) => n.getAttribute('data-id') === id); const w = x.parentNode; return { cls: w.className, shown: w.getBoundingClientRect().height > 0, committed: w.classList.contains('is-committed'), swipeX: w.style.getPropertyValue('--swipe-x'), tx: new DOMMatrix(getComputedStyle(x).transform).m41 }; }, c.id);
+    report(/read-only/.test(t) && st.shown && !st.committed && st.swipeX === '0px' && Math.abs(st.tx) < 1 && !/is-leaving|is-gone/.test(st.cls) && (await gridOrder(r)).join() === order0.join() && serverIds(env).size === before.size, `${tag} a refused Trash (409): toast "${t}", the card is back, visible and not slid off (${st.cls}, --swipe-x ${st.swipeX}, translate ${st.tx})`);
     await r.page.unroute('**/api/videos/*');
     // a failed restore says so and points at Settings > Trash
     const c2 = await cardAt(r, 4);

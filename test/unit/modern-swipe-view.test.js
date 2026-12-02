@@ -291,6 +291,9 @@ test('S6: a refused Trash (409, 403) leaves the card in place with today\'s mess
       await tick();
       assert.deepStrictEqual(b.ids(), ['m1', 'm2', 'm3', 'm4']);
       assert.strictEqual(wr.classList.contains('is-leaving') || wr.classList.contains('is-gone'), false, 'the card is back, visible');
+      // gate r1 W3: back means the helper's slid-off state is lifted too (dropping restoreSwipe() from bringBack left it at -400px)
+      assert.strictEqual(wr.classList.contains('is-committed'), false, 'not left slid off (is-committed)');
+      assert.strictEqual(wr.style.getPropertyValue('--swipe-x'), '0px', 'its content is back at rest');
       assert.match(b.toasts().join(), re);
       assert.strictEqual(b.undo(), null);
       assert.deepStrictEqual(b.writes(), ['DELETE /api/videos/m2']);
@@ -905,4 +908,18 @@ test('source lock v1.411.0: a card that has slid off leaves the grid through fli
   const main = read('js/main.js');
   assert.ok(/flipReflow\(videoGrid, \(\) => wrap\.classList\.add\('is-gone'\)/.test(main), 'is-gone is the mutation inside flipReflow');
   assert.ok(!/setTimeout\(\(\) => \{ wrap\.classList\.add\('is-gone'\); \}/.test(main), 'no bare is-gone timer');
+});
+
+test('gate r1 W1: a full swipe on a card whose item cannot be read does not strand it slid off, and trashes nothing', async () => {
+  const b = await boot();
+  try {
+    const card = b.card('m2');
+    const wr = card.parentNode;
+    card.setAttribute('data-id', 'ghost'); // cardItemOf(card) finds no item
+    b.drag('x', [390, 380, 100], { el: card.querySelector('.video-info') || card });
+    await tick();
+    assert.strictEqual(wr.classList.contains('is-committed'), false, 'restored');
+    assert.strictEqual(wr.style.getPropertyValue('--swipe-x'), '0px');
+    assert.deepStrictEqual(b.writes(), [], 'nothing was sent');
+  } finally { b.done(); }
 });
