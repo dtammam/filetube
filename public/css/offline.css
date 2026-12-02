@@ -12,7 +12,7 @@
 .ov-group-title { flex: 1; font-weight: var(--fw-semibold); min-width: 0; }
 .ov-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: var(--hairline) solid var(--outline); }
 .ov-art { width: var(--space-12); height: var(--space-12); object-fit: cover; border-radius: var(--r-md); background: var(--surface-2); flex: none; }
-.ov-text { flex: 1; min-width: 0; text-align: left; }
+.ov-text { flex: 1; min-width: 0; text-align: left; justify-content: flex-start; }
 .ov-sub { opacity: 0.7; }
 .ov-storage { display: grid; gap: var(--space-2); }
 .ov-stat { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: var(--hairline) solid var(--outline); }
