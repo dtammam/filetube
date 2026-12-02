@@ -17,7 +17,7 @@ const { formatPlayerStripDetail } = require('../../public/js/player.js');
 
 const PUB = path.join(__dirname, '..', '..', 'public');
 const LOCK_SRC = fs.readFileSync(path.join(PUB, 'js', 'body-scroll-lock.js'), 'utf8');
-const COMMON_SRC = fs.readFileSync(path.join(PUB, 'js', 'common.js'), 'utf8');
+const COMMON_SRC = (fs.readFileSync(path.join(PUB, 'js', 'common.js'), 'utf8') + '\n' + fs.readFileSync(path.join(PUB, 'js', 'player-support.js'), 'utf8'));
 const PLAYER_SRC = fs.readFileSync(path.join(PUB, 'js', 'player.js'), 'utf8');
 const WATCH = fs.readFileSync(path.join(PUB, 'watch.html'), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '');
 

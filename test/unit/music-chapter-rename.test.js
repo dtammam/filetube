@@ -102,7 +102,7 @@ test('v1.273: a 0:00 chapter keeps its timestamp - the stamp mirrors the watch p
   // would drift the moment common.js changed, which is the whole failure this guards.
   const fs = require('node:fs');
   const path = require('node:path');
-  const commonSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'common.js'), 'utf8');
+  const commonSrc = (fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'common.js'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'player-support.js'), 'utf8'));
   const m = commonSrc.match(/function formatDuration\(seconds\) \{[\s\S]*?\n\}/);
   assert.ok(m, 'found formatDuration in common.js (if this fails the parity check below is vacuous)');
   const watchStamp = new Function(m[0] + '; return formatDuration;')();

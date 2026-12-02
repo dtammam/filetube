@@ -4,6 +4,11 @@
 // Two orthogonal axes applied to <html>: data-theme (era) and data-mode
 // (light|dark). See docs/exec-plans/completed/2026-07-04-era-themes.md for the full design.
 
+// v1.413.0: formatDuration, clampPositionState and resolveAudioArtUrl live in player-support.js (the offline page loads that file
+// instead of this one). Browsers load it first, so they are globals here; node (the unit tests) takes them from require.
+/* global formatDuration, clampPositionState, resolveAudioArtUrl */
+if (typeof formatDuration === 'undefined' && typeof module !== 'undefined' && module.exports) Object.assign(globalThis, module.require('./player-support.js'));
+
 const THEME_MODES = ['light', 'dark'];
 const DEFAULT_ERA = '2021';
 const DEFAULT_MODE = 'light';
@@ -1175,20 +1180,6 @@ function initIconSet() {
   applyIconSet(pref);
 }
 
-// Format duration from seconds to MM:SS or HH:MM:SS
-function formatDuration(seconds) {
-  if (!seconds || isNaN(seconds) || seconds <= 0) return '0:00';
-  const hrs = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  const secs = Math.floor(seconds % 60);
-  
-  let result = '';
-  if (hrs > 0) {
-    result += hrs + ':' + (mins < 10 ? '0' : '');
-  }
-  result += mins + ':' + (secs < 10 ? '0' : '') + secs;
-  return result;
-}
 
 // Format file size in bytes to human readable format
 function formatFileSize(bytes) {
@@ -1724,19 +1715,6 @@ function buildSubscribeModal(doc, opts, handlers) {
   };
 }
 
-// ---- Audio thumbnail-as-background art (resolveAudioArtUrl) ---------------
-// See docs/exec-plans/completed/2026-07-05-audio-art-and-related.md ("Feature 1")
-// for the full feasibility finding/design. Resolve the background-art image
-// URL for an audio item, or null when the item would only resolve to the SVG
-// placeholder (no real extracted thumbnail). GET /thumbnail/:id (server.js)
-// never 404s, but a stretched 160x90 placeholder makes a poor full-bleed
-// background, so callers use null to SKIP the art layer (leave it hidden and
-// fall back to today's plain poster/black) rather than stretch the
-// placeholder. Pure and deterministic; never throws on a missing/null item.
-function resolveAudioArtUrl(item) {
-  if (!item || !item.id || !item.hasThumbnail) return null;
-  return `/thumbnail/${item.id}`;
-}
 
 // ---- Related-items similarity ranking (rankRelated) -----------------------
 // See docs/exec-plans/completed/2026-07-05-audio-art-and-related.md ("Feature 2")
@@ -1920,20 +1898,6 @@ function getCommentCount(id, poolSize) {
   return poolSize ? Math.min(count, poolSize) : count;
 }
 
-// Validate/clamp inputs for MediaSession.setPositionState, which THROWS on bad
-// values (non-finite or <= 0 duration, position > duration, etc.). Returns a safe
-// { duration, position, playbackRate } — or null when it can't be represented
-// (e.g. a live/streaming source with unknown duration) so callers skip the call
-// entirely rather than throw. Pure.
-function clampPositionState(duration, position, playbackRate) {
-  if (!Number.isFinite(duration) || duration <= 0) return null;
-  let pos = Number(position);
-  if (!Number.isFinite(pos) || pos < 0) pos = 0;
-  if (pos > duration) pos = duration;
-  let rate = Number(playbackRate);
-  if (!Number.isFinite(rate) || rate <= 0) rate = 1;
-  return { duration, position: pos, playbackRate: rate };
-}
 
 // ---- Random ("feeling lucky") sort (v1.14.0 item 1) -----------------------
 
