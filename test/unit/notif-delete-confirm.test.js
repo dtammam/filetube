@@ -708,3 +708,16 @@ test('the pure decisions: menu items per kind, the delete copy, the show link', 
   assert.deepStrictEqual([copy.title, copy.confirmLabel, copy.danger], ['Move to Trash?', 'Move to Trash', true]);
   assert.doesNotMatch(copy.title + copy.body + copy.confirmLabel, /permanent/i, 'the path is a trash move, never "permanently"');
 });
+
+// v1.411.0 source lock: the notifications panel's only paths to the delete request (trashItem). The row menu's Delete asks
+// first (requestDelete, and only an answer of exactly true reaches it); the swipe's trashNow skips the confirm by Dean's
+// 2026-12-02 ruling and is reachable only from the Delete action's onSelect. A third caller is a finding.
+test('source lock: trashItem has exactly two callers - requestDelete behind the confirm, and the swipe\'s trashNow', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../public/js/common.js'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1');
+  assert.strictEqual((src.match(/trashItem\(/g) || []).length, 2, 'two calls (the definition is an arrow const): requestDelete + trashNow');
+  assert.match(src, /if \(ok !== true\) return;\s*if \(signal\.aborted \|\| !row\.isConnected \|\| busyRows\.has\(row\)\) return;\s*trashItem\(m, row, null\);/, 'requestDelete: only after the confirm resolved exactly true');
+  assert.match(src, /trashItem\(m, row, \{ restore \}\);/, 'trashNow\'s call');
+  assert.strictEqual((src.match(/trashNow\(/g) || []).length, 1, 'one call (the definition is an arrow const): the Delete action\'s onSelect');
+  assert.match(src, /onSelect: \(sel\) => trashNow\(m, row, sel\) \}\);/, 'the one caller of trashNow is the swipe\'s Delete action');
+});

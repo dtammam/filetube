@@ -577,7 +577,7 @@ test('source guard: every caller of the delete request is known: behind a confir
   assert.match(swipeFn, /await deletePodcastCard\(item\.id, \{ silentSuccess: true \}\)\s*: await deleteCardById\(item\.id, \{ silentSuccess: true \}\);/, 'the swipe\'s call, in its one function');
   assert.ok(!/removeAnyway/.test(swipeFn), 'never ?removeAnyway (S6)');
   assert.strictEqual((src.match(/trashCardFromSwipe\(/g) || []).length, 2, 'the definition + the swipe action');
-  assert.match(src, /if \(en\.id === 'delete'\) trashCardFromSwipe\(card, live\);/, 'the one caller is the swipe action');
+  assert.match(src, /if \(en\.id === 'delete'\) trashCardFromSwipe\(card, live, sel && sel\.restore\);/, 'the one caller is the swipe action, passing only the helper\'s own restore (v1.411.0: a full swipe\'s way back)');
   assert.match(src, /function attachCardSwipe\(card, item\) \{\s*const FI = window\.FTInteraction;\s*if \(!modernMode \|\|/, 'Modern home only (S5)');
   const bulk = src.slice(src.indexOf('async function runBulkOne('), src.indexOf('async function runBulk('));
   assert.match(bulk, /if \(action === 'delete'\) \{\s*return item\.kind === 'podcast' \? await deletePodcastCard\(item\.id, \{ quiet: true \}\) : await deleteCardById\(item\.id, \{ quiet: true \}\);/, 'the bulk call is the quiet twin inside runBulkOne');
