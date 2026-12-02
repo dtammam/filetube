@@ -1018,9 +1018,12 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 - Notifications: a media or podcast row's full swipe AND its revealed Delete move the file to Trash with no confirm and an Undo toast (the
   restore route the delete named: media trashId, or the episode route); the notification stays dismissed. The row menu's Delete still asks. An
   engine row's full swipe still only dismisses. A failed trash brings the row back with today's error toast.
-- Disclosed: the fold of the other buttons is a layout change at the crossing, not eased (ui-lint's no-layout-transition rule bans easing
-  width / flex); the notifications row removes at once after the slide, with no height collapse; 481 to 1199 px Home cards (buttons two by two) swap to
-  one row at the crossing. Not verified here: real iOS touch and the haptic, the geometry set and the swipe probe (Playwright was not installed).
+- Round 2 (Dean: a snap is not acceptable): the fold is transform and opacity only (the other buttons fade; the full action's colour washes
+  across the gap from its edge), so nothing reflows at the crossing, including Home's two-by-two cards at 481 to 1199 px. A release that
+  leaves the stretched gap settles by a scale transform, not a jump. A removed notification row, and a card leaving Home, close up with FLIP
+  (`flipReflow`: the items after it start at their old spot and ease to the new one); reduced motion plays none of it.
+- Disclosed: the settle scales the button labels for the ~280 ms it runs; layout, the haptic and real iOS touch are not verified here (no
+  Playwright, no device).
   Plan and evidence: docs/exec-plans/active/2026-12-02-swipe-feel-and-notif-trash.md; device checks: docs/DEVICE-CHECKS.md "Swipes that follow through (v1.411.0)".
 
 ### v1.410.0 - Remove from start: drop the text every song name shares (2026-11-25)

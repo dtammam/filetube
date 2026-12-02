@@ -3772,7 +3772,15 @@ const PreviewCards = (function () {
       wrap.classList.add('is-leaving');
       let timer = null;
       if (reduced) wrap.classList.add('is-gone');
-      else timer = setTimeout(() => { wrap.classList.add('is-gone'); }, SWIPE_LEAVE_MS);
+      else {
+        // the card has slid off: the cards after it ease up into its place (FLIP) as it leaves the grid
+        const gone = () => {
+          const FIx = window.FTInteraction;
+          if (FIx && typeof FIx.flipReflow === 'function') FIx.flipReflow(videoGrid, () => wrap.classList.add('is-gone'), { win: window, doc: document });
+          else wrap.classList.add('is-gone');
+        };
+        timer = setTimeout(gone, SWIPE_LEAVE_MS);
+      }
       return () => {
         if (timer !== null) clearTimeout(timer);
         wrap.classList.remove('is-leaving', 'is-gone');

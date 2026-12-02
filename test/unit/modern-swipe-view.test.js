@@ -900,3 +900,9 @@ test('source lock: every markup write to the grid goes through setGridHtml, whic
   assert.match(src, /if \(!append\) detachAllCardSwipes\(\);/, 'putCards too');
   assert.ok((src.match(/setGridHtml\(/g) || []).length >= 6, 'the skeleton, modern error, modern empty, classic error and classic empty arms');
 });
+
+test('source lock v1.411.0: a card that has slid off leaves the grid through flipReflow (the cards after it ease up), never a bare is-gone', () => {
+  const main = read('js/main.js');
+  assert.ok(/flipReflow\(videoGrid, \(\) => wrap\.classList\.add\('is-gone'\)/.test(main), 'is-gone is the mutation inside flipReflow');
+  assert.ok(!/setTimeout\(\(\) => \{ wrap\.classList\.add\('is-gone'\); \}/.test(main), 'no bare is-gone timer');
+});

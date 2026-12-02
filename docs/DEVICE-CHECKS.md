@@ -13,9 +13,10 @@ ROADMAP.md Planned > Bugs). Tracker row #284 points here for its open check (the
 - [ ] v1.411.0 - (d) A row with no file (a downloader update notice): a full swipe only clears it.
 - [ ] v1.411.0 - (e) A short swipe and let go: Dismiss and Delete park open; tap Delete: it moves to Trash with no question and the Undo toast. A quick flick left parks open even when short; a quick flick right closes.
 - [ ] v1.411.0 - (f) The ... menu's Delete file on a notification still asks first.
-- [ ] v1.411.0 - (g) Modern home: a card swipe widens the buttons the same way, a full swipe slides the card off and Undo brings it back. On an iPad (buttons two by two) the layout changes to one row at the full-swipe point: say if that looks wrong.
-- [ ] v1.411.0 - (h) Turn on Reduce Motion: the same outcomes with no slide.
-- [ ] v1.411.0 - (i) Does the 60% point feel right now that you can see it, on the phone and the iPad?
+- [ ] v1.411.0 - (g) Modern home: a card swipe widens the buttons the same way, a full swipe slides the card off and Undo brings it back. On an iPad (buttons two by two) the buttons stay where they are at the full-swipe point: the others fade and the colour fills across.
+- [ ] v1.411.0 - (h) Past the point the other buttons fade and the Delete colour fills the gap smoothly (no jump). Let go between the buttons' width and the point: the buttons settle in with the row. Remove a notification or a Home card: the ones after it slide up into the gap instead of jumping.
+- [ ] v1.411.0 - (i) Turn on Reduce Motion: the same outcomes with no slide.
+- [ ] v1.411.0 - (j) Does the 60% point feel right now that you can see it, on the phone and the iPad?
 
 ## Remove from start (v1.410.0)
 

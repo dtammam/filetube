@@ -281,6 +281,49 @@ test('the row MENU\'s Delete still asks before anything is sent, even after a sw
   } finally { await h.teardown(); }
 });
 
+// v1.411.0: the rows below ease up into a removed row's place (FLIP: transforms only, never a height transition).
+async function stubRowTops(h) {
+  const list = () => h.doc.getElementById('notif-panel-list');
+  h.w.Element.prototype.getBoundingClientRect = function () {
+    const inList = this.parentNode === list() && this.classList.contains('ui-swipe');
+    const top = inList ? Array.from(list().children).indexOf(this) * 64 : 0;
+    const width = inList ? ROW_W : (this.classList && this.classList.contains('ui-swipe__actions') ? 154 : (this.classList && this.classList.contains('ui-swipe__content') ? ROW_W : 0));
+    return { left: 0, top, width, height: inList ? 64 : 0, right: width, bottom: top + 64, x: 0, y: top, toJSON() {} };
+  };
+}
+
+test('FLIP: dismissing a row sends the rows below up with a transform (their old spot, then eased to 0) and clears it after', async () => {
+  const h = await mountBell({ route: trashRoutes() });
+  toastLog(h);
+  try {
+    await h.open();
+    await stubRowTops(h);
+    const below = h.wrap(43);
+    h.click((await h.openMenu(42))['Dismiss']);
+    await until(() => !h.row(42), 'the row to leave');
+    assert.strictEqual(below.style.getPropertyValue('--flip-y'), '64px', 'the row below started 64px lower');
+    assert.ok(below.classList.contains('ui-flip') && below.classList.contains('ui-flip--run'));
+    assert.ok(!h.wrap(41).classList.contains('ui-flip'), 'a row above did not move');
+    await wait(400);
+    assert.ok(!below.classList.contains('ui-flip') && below.style.getPropertyValue('--flip-y') === '', 'cleared after the ease');
+  } finally { await h.teardown(); }
+});
+
+test('FLIP: with reduced motion the row just goes (no transform marks)', async () => {
+  const h = await mountBell({ reducedMotion: true });
+  toastLog(h);
+  try {
+    await h.open();
+    await stubRowTops(h);
+    const below = h.wrap(43);
+    h.click((await h.openMenu(42))['Dismiss']);
+    await until(() => !h.row(42), 'the row to leave');
+    assert.ok(!below.classList.contains('ui-flip'));
+    assert.strictEqual(below.style.getPropertyValue('--flip-y'), '');
+  } finally { await h.teardown(); }
+});
+
+
 test('swipe then tap the row content: only closes the row - no navigation, no mark-read, no delete', async () => {
   const h = await mountBell();
   try {

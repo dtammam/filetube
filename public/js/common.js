@@ -4631,8 +4631,14 @@ function injectNotificationBellIfEnabled() {
         const idx = rows.indexOf(row);
         const next = rows[idx + 1] || rows[idx - 1] || null;
         const h = rowHandles.find((x) => x.row === row);
-        if (h) { rowHandles = rowHandles.filter((x) => x !== h); dropHandle(h); }
-        row.remove();
+        // v1.411.0: the rows below ease up into the gap (FLIP, transforms only) instead of jumping
+        const removeIt = () => {
+          if (h) { rowHandles = rowHandles.filter((x) => x !== h); dropHandle(h); }
+          row.remove();
+        };
+        const FIx = typeof window !== 'undefined' ? window.FTInteraction : null;
+        if (FIx && typeof FIx.flipReflow === 'function') FIx.flipReflow(list, removeIt, { win: window, doc: document });
+        else removeIt();
         const nextFocus = (next && next.querySelector('.notif-more')) || bellBtn;
         if (nextFocus && (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected)) nextFocus.focus();
         if (!list.querySelector('.ui-row[data-notif-id]')) renderEmpty();

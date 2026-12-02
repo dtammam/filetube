@@ -423,7 +423,7 @@ test('swipeRow: wraps the row in place with the fixed DOM contract', (t) => {
   const log = [];
   mkRow(s, log);
   const wrap = wrapOf(s);
-  assert.equal(wrap.className, 'ui-swipe');
+  assert.equal(wrap.className, 'ui-swipe ui-swipe--full-neutral');
   assert.equal(wrap.previousElementSibling.id, 'before');
   assert.equal(wrap.nextElementSibling.id, 'row2');
   assert.equal(wrap.children.length, 2);
@@ -1205,11 +1205,85 @@ test('swipeRow v1.411: a fast leftward flick parks a short drag open; a fast rig
   assert.equal(flick([390, 380, 330], [5, 5, 5]), false, 'events with no time between them are never read as a flick');
 });
 
-test('swipeRow v1.411: ui.css - the area follows --swipe-gap, the others fold on is-committing, reduced motion keeps no transition', () => {
+test('swipeRow v1.411: ui.css - the area follows --swipe-gap; the fold is transform + opacity only (no layout property is changed or eased)', () => {
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../public/css/ui.css'), 'utf8');
   assert.match(css, /width: var\(--swipe-gap, auto\);/);
-  assert.match(css, /\.ui-swipe\.is-committing \.ui-swipe__action:not\(\.ui-swipe__action--full\) \{[^}]*max-width: 0;/);
+  assert.match(css, /\.ui-swipe__actions::before \{[^}]*transform: scaleX\(0\);/);
+  assert.match(css, /\.ui-swipe\.is-committing > \.ui-swipe__actions::before,\s*\.ui-swipe\.is-committed > \.ui-swipe__actions::before \{ transform: scaleX\(1\); \}/);
+  assert.match(css, /\.ui-swipe--full-danger > \.ui-swipe__actions::before \{ background-color: var\(--accent-fill\); \}/);
+  const fold = css.match(/\.ui-swipe\.is-committing \.ui-swipe__action:not\(\.ui-swipe__action--full\),\s*\.ui-swipe\.is-committed \.ui-swipe__action:not\(\.ui-swipe__action--full\) \{([^}]*)\}/);
+  assert.ok(fold, 'the others fade while committing or committed');
+  assert.match(fold[1], /opacity: 0;/);
+  assert.doesNotMatch(fold[1], /width|padding|flex|margin|display/, 'the fold reflows nothing');
   assert.match(css, /\.ui-swipe\.is-committed \{ pointer-events: none; \}/);
+  assert.match(css, /\.ui-swipe\.is-settling > \.ui-swipe__actions \{ transform: scaleX\(var\(--swipe-settle, 1\)\); transition: none; \}/);
+  assert.match(css, /\.ui-flip\.ui-flip--run \{ transform: none; transition: transform var\(--dur-sheet\)/);
   const rm = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .ui-swipe__content'));
-  assert.match(rm.slice(0, 400), /\.ui-swipe__content,\s*\.ui-swipe:not\(\.is-open\)[^{]*> \.ui-swipe__actions \{ transition: none; \}/);
+  assert.match(rm.slice(0, 600), /\.ui-swipe__actions,\s*\.ui-swipe__action,\s*\.ui-swipe__actions::before,\s*\.ui-flip\.ui-flip--run,[\s\S]*\{ transition: none; \}/);
+  const home = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../public/css/style.css'), 'utf8');
+  assert.doesNotMatch(home, /is-committing[^{]*\{[^}]*display: flex/, 'the two-by-two layout never reflows at the crossing');
+});
+
+test('swipeRow v1.411: a release that leaves a stretched gap settles by transform (is-settling set, then lifted); no stretch, no settle', (t) => {
+  const s = setup(t);
+  mkDanger(s, []);
+  const seen = [];
+  const cl = wrapOf(s).classList;
+  const add = cl.add.bind(cl);
+  const rem = cl.remove.bind(cl);
+  cl.add = (...c) => { if (c.includes('is-settling')) seen.push('+' + wrapOf(s).style.getPropertyValue('--swipe-settle')); return add(...c); };
+  cl.remove = (...c) => { if (c.includes('is-settling')) seen.push('-'); return rem(...c); };
+  drag(s, [390, 380, 190]);   // 200px: past the buttons (160), short of the point: parks open
+  assert.deepEqual(seen, ['+1.25', '-'], 'started scaled to the stretched gap, then released to ease to 1');
+  assert.equal(gapOf(s), '160px', 'the layout is the buttons\' own width');
+  // no stretch (a drag short of the buttons that closes): nothing to settle from
+  const s2 = (t.mock.timers.reset(), setup(t));
+  mkDanger(s2, []);
+  const seen2 = [];
+  const cl2 = wrapOf(s2).classList;
+  const add2 = cl2.add.bind(cl2);
+  cl2.add = (...c) => { if (c.includes('is-settling')) seen2.push('+'); return add2(...c); };
+  drag(s2, [390, 380, 330]);   // 60px: closes
+  assert.deepEqual(seen2, [], 'a drag that never stretched the gap has nothing to settle');
+});
+
+test('flipReflow v1.411: the items after a removed one start at their old spot (a transform) and ease to 0; the marks are cleared after', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const dom = new JSDOM('<!doctype html><body><div id="c"><div id="a"></div><div id="b"></div><div id="d"></div></div></body>');
+  const doc = dom.window.document;
+  const c = doc.getElementById('c');
+  const tops = new Map();
+  const place = () => Array.from(c.children).forEach((k, i) => tops.set(k, i * 64));
+  place();
+  dom.window.Element.prototype.getBoundingClientRect = function () {
+    const top = tops.has(this) ? tops.get(this) : 0;
+    return { left: 0, top, width: 100, height: 64, right: 100, bottom: top + 64 };
+  };
+  const b = doc.getElementById('b');
+  const d = doc.getElementById('d');
+  I.flipReflow(c, () => { doc.getElementById('a').remove(); place(); }, { win: { ...WIN, matchMedia: () => ({ matches: false }) }, doc });
+  assert.equal(b.style.getPropertyValue('--flip-y'), '64px', 'b was 64px lower');
+  assert.equal(d.style.getPropertyValue('--flip-y'), '64px');
+  assert.ok(b.classList.contains('ui-flip') && b.classList.contains('ui-flip--run'));
+  t.mock.timers.tick(I.FLIP_MS + 100);
+  for (const k of [b, d]) {
+    assert.ok(!k.classList.contains('ui-flip') && !k.classList.contains('ui-flip--run'), 'marks cleared');
+    assert.equal(k.style.getPropertyValue('--flip-y'), '');
+  }
+});
+
+test('flipReflow v1.411: reduced motion runs the mutation and plays nothing; an item that did not move is left alone', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const dom = new JSDOM('<!doctype html><body><div id="c"><div id="a"></div><div id="b"></div></div></body>');
+  const doc = dom.window.document;
+  const c = doc.getElementById('c');
+  dom.window.Element.prototype.getBoundingClientRect = function () { return { left: 0, top: 0, width: 100, height: 64 }; };
+  let ran = 0;
+  I.flipReflow(c, () => { ran++; doc.getElementById('a').remove(); }, { win: { ...WIN, matchMedia: (q) => ({ matches: /reduce/.test(q) }) }, doc });
+  assert.equal(ran, 1);
+  assert.ok(!doc.getElementById('b').classList.contains('ui-flip'));
+  const dom2 = new JSDOM('<!doctype html><body><div id="c"><div id="a"></div><div id="b"></div></div></body>');
+  dom2.window.Element.prototype.getBoundingClientRect = function () { return { left: 0, top: 0, width: 100, height: 64 }; };
+  I.flipReflow(dom2.window.document.getElementById('c'), () => { dom2.window.document.getElementById('a').remove(); }, { win: WIN, doc: dom2.window.document });
+  assert.ok(!dom2.window.document.getElementById('b').classList.contains('ui-flip'), 'nothing moved: nothing to ease');
 });

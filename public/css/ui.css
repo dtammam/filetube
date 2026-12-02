@@ -1118,19 +1118,37 @@ input.ui-switch { -webkit-appearance: none; appearance: none; }
   font: var(--t-callout);
   cursor: pointer;
 }
-/* v1.411.0 commit cue: a drag past the full-swipe point gives the whole gap to the full-swipe action
-   (ui-swipe__action--full) and the others fold away. The fold is a layout change at that instant: ui-lint's
-   no-layout-transition rule bans animating width / padding / flex, so it is not eased; the finger is moving
-   under it, and the content's own slide is what the eye follows. */
-.ui-swipe.is-committing .ui-swipe__action:not(.ui-swipe__action--full) {
-  flex-grow: 0;
-  min-width: 0;
-  max-width: 0;
-  padding-left: 0;
-  padding-right: 0;
-  opacity: 0;
-  overflow: hidden;
+/* v1.411.0 commit cue (non-layout, so it eases and never reflows): every button stays laid out at its share of
+   the gap. Past the full-swipe point (is-committing, or is-committed once released) the other buttons fade out
+   and the full-swipe action's own colour washes leftwards from its edge across the whole area (the area's ::before,
+   scaleX 0 to 1, behind the buttons). ui-lint bans animating width / flex / padding, hence transform + opacity. */
+.ui-swipe__actions { isolation: isolate; transform-origin: right center; transition: transform var(--dur-sheet) var(--ease-std); }
+.ui-swipe__action { transition: opacity var(--dur-fast) var(--ease-std); }
+.ui-swipe__action { position: relative; }   /* painted after the area's ::before (tree order), so above the wash */
+.ui-swipe__actions::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform var(--dur-sheet) var(--ease-std);
 }
+.ui-swipe--full-danger > .ui-swipe__actions::before { background-color: var(--accent-fill); }
+.ui-swipe--full-neutral > .ui-swipe__actions::before { background-color: var(--av-tone-7); }
+.ui-swipe.is-committing > .ui-swipe__actions::before,
+.ui-swipe.is-committed > .ui-swipe__actions::before { transform: scaleX(1); }
+.ui-swipe.is-committing .ui-swipe__action:not(.ui-swipe__action--full),
+.ui-swipe.is-committed .ui-swipe__action:not(.ui-swipe__action--full) { opacity: 0; }
+/* a release that leaves the stretched gap for the buttons' own width (open or closed): the area starts scaled
+   to where it was and eases to 1 with the content, so the buttons settle instead of jumping (interaction.js) */
+.ui-swipe.is-settling > .ui-swipe__actions { transform: scaleX(var(--swipe-settle, 1)); transition: none; }
+/* flipReflow (interaction.js): items that moved because a sibling left start at their old spot and ease to
+   their new one. Two phases so the browser sees the from-state first. */
+.ui-flip { transform: translate(var(--flip-x, 0px), var(--flip-y, 0px)); }
+.ui-flip.ui-flip--run { transform: none; transition: transform var(--dur-sheet) var(--ease-std); }
 .ui-swipe__action--neutral { background-color: var(--av-tone-7); }
 .ui-swipe__action--danger { background-color: var(--accent-fill); }
 .ui-swipe__action:active { filter: brightness(0.9); }
@@ -1158,6 +1176,10 @@ input.ui-switch { -webkit-appearance: none; appearance: none; }
 .ui-sheet .ui-swipe__content { background-color: var(--surface-overlay); }
 @media (prefers-reduced-motion: reduce) {
   .ui-swipe__content,
+  .ui-swipe__actions,
+  .ui-swipe__action,
+  .ui-swipe__actions::before,
+  .ui-flip.ui-flip--run,
   .ui-swipe:not(.is-open):not(.is-dragging):not(.is-committed) > .ui-swipe__actions { transition: none; }
 }
 

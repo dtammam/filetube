@@ -18,9 +18,13 @@
 //   --swipe-gap   on div.ui-swipe (v1.411.0): the width in px of the revealed gap, which the action
 //                 area fills while a drag runs (never below the buttons' own width), so the buttons
 //                 grow with the finger. Absent at rest closed; ui.css reads it.
+//   --swipe-settle  on div.ui-swipe (v1.411.0): the scale (>= 1) the button area starts a settle from when a
+//                 release leaves the stretched gap for the buttons' own width; ui.css eases it back to 1
+//   --flip-x / --flip-y  on an element flipReflow moved (v1.411.0): where it WAS, relative to where it is now
 // State classes it toggles on div.ui-swipe: is-open, is-dragging, is-committing (a drag past the
 // full-swipe point: the full-swipe action fills the gap, the others collapse) and is-committed (a
-// full swipe was released: the content has slid off the left edge, waiting for the caller).
+// full swipe was released: the content has slid off the left edge, waiting for the caller) and, for one
+// frame at a release, is-settling. flipReflow stamps ui-flip / ui-flip--run on the siblings it eases.
 //
 // Rules the long-press keeps (D6; each is test-bound in
 // test/unit/interaction-policy.test.js):
@@ -393,7 +397,7 @@
     var origClass = rowEl.getAttribute('class');
 
     var wrap = doc.createElement('div');
-    wrap.className = 'ui-swipe';
+    wrap.className = 'ui-swipe' + (fullAction ? ' ui-swipe--full-' + fullAction.kind : '');   // the colour the commit cue washes in
     var actionsEl = doc.createElement('div');
     actionsEl.className = 'ui-swipe__actions';
     var buttons = actions.map(function (a) {
@@ -455,6 +459,16 @@
       committed = false;
       committing = false;
       wrap.classList.remove('is-committing', 'is-committed');
+    }
+    // A release that leaves a stretched gap (dragged past the buttons) for their own width: start the area
+    // scaled to where it was and let ui.css ease it back to 1 with the content (transform only, so the
+    // buttons settle instead of jumping). No-op when nothing was stretched.
+    function settleFrom(gap, natural) {
+      if (!(natural > 0) || !(gap > natural + 1)) return;
+      wrap.style.setProperty('--swipe-settle', String(gap / natural));
+      wrap.classList.add('is-settling');
+      void wrap.offsetWidth;   // the browser sees the scaled start before the class goes
+      wrap.classList.remove('is-settling');
     }
     function snapOpen() {
       var w = naturalActionsWidth();
@@ -637,6 +651,7 @@
       else if (v >= FLICK_VELOCITY) park = false;
       if (park) snapOpen();
       else snapClosed();
+      settleFrom(dist, actionsW);
     }
     function onCancel(e) {
       if (!drag || e.pointerId !== drag.id) return;
@@ -739,7 +754,49 @@
     return function () { target.removeEventListener('contextmenu', onContext); };
   }
 
+  // FLIP for a list or grid whose item leaves (v1.411.0): `container`'s children are measured, `mutate()` runs
+  // (the removal, a display:none), and every child that moved starts at its old spot and eases to its new one
+  // with a transform, so the list closes up instead of jumping. No height or layout transition (ui-lint bans
+  // them): the item is gone at once and only transforms play. prefers-reduced-motion: the mutation just runs.
+  var FLIP_MS = 280;   // --dur-sheet
+  function flipReflow(container, mutate, opts) {
+    opts = opts || {};
+    var win = winOf(docOf(container, opts), opts);
+    var reduced = false;
+    try { reduced = !!(win && typeof win.matchMedia === 'function' && win.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (_) { /* no media query: animate */ }
+    if (!container || reduced) { mutate(); return; }
+    var kids = Array.prototype.slice.call(container.children);
+    var before = kids.map(function (k) { var r = k.getBoundingClientRect(); return { x: r.left, y: r.top }; });
+    mutate();
+    var moved = [];
+    kids.forEach(function (k, i) {
+      if (k.parentNode !== container) return;
+      var r = k.getBoundingClientRect();
+      if (!r.width && !r.height) return;   // hidden or removed
+      var dx = before[i].x - r.left;
+      var dy = before[i].y - r.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      k.style.setProperty('--flip-x', dx + 'px');
+      k.style.setProperty('--flip-y', dy + 'px');
+      k.classList.add('ui-flip');
+      moved.push(k);
+    });
+    if (!moved.length) return;
+    void container.offsetWidth;   // commit the from-state, then let the transition run
+    moved.forEach(function (k) { k.classList.add('ui-flip--run'); });
+    var setT = win && typeof win.setTimeout === 'function' ? win.setTimeout.bind(win) : setTimeout;
+    setT(function () {
+      moved.forEach(function (k) {
+        k.classList.remove('ui-flip', 'ui-flip--run');
+        k.style.removeProperty('--flip-x');
+        k.style.removeProperty('--flip-y');
+      });
+    }, FLIP_MS + 40);
+  }
+
   var api = {
+    flipReflow: flipReflow,
+    FLIP_MS: FLIP_MS,
     onLongPress: onLongPress,
     suppressContextMenuWhile: suppressContextMenuWhile,
     onContextMenu: onContextMenu,
