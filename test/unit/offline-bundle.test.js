@@ -125,8 +125,7 @@ test('the player template on offline-view.html is the one music.html carries, mi
     .replace(/<svg class="pc-svg-ico"[^>]*><path d="[^"]*"\/><\/svg>/, '<svg class="ui-icon ui-icon--md" aria-hidden="true"><use href="#i-settings"/></svg>')
     .replace('aria-label="Playback speed">1\u00d7<', 'aria-label="Playback speed">1x<')
     .replace(/\s+/g, ' ').trim();
-  assert.ok(/<template id="player-host-template"><\/template>/.test(PAGE), 'the page carries an empty template; offline-player-template.js fills it');
-  assert.strictEqual(norm(require('../../public/js/offline-player-template.js')), norm(tpl(fs.readFileSync(path.join(PUB, 'music.html'), 'utf8'))));
+  assert.strictEqual(norm(tpl(PAGE)), norm(tpl(fs.readFileSync(path.join(PUB, 'music.html'), 'utf8'))));
 });
 
 // ---- the routes ----------------------------------------------------------------------------------------------

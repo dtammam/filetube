@@ -421,7 +421,7 @@ pending
 
 ## The spike results (2026-12-02, simulator only)
 
-Branches `spike/offline-view` in both repos (reference only, never merged); the iOS results doc is `docs/results/2026-12-02-offline-spike-sim.md` in filetube-ios.
+Branches `spike/offline-view` in both repos (reference only, never merged); the iOS results doc is `results/2026-12-02-offline-spike-sim.md` in the filetube-ios repo.
 S1 cache, S2 serve offline, S3 catalogue over the bridge, S4 play through FileTube's player, S6 resume and progress, S7 boundary: PASS on the simulator
 (bundle 1,838,504 bytes in 14 files, fetched and verified in 0.05 to 0.1 s; the offline page up 331 ms after the web view was created; `localStorage` on
 `filetube-offline://app` persists across launches; 2 `/api` attempts by `player.js` and `native-audio.js` for a music load, none by common.js, which was not
@@ -442,8 +442,7 @@ loaded). S5 (lock screen, background) is device-only. Six findings changed the d
 - The entry is `public/offline-view.html` (not `offline.html`: a lock test keeps that name deleted forever for the removed v1.26.4 offline worker page).
 - `prefs.mirror` and `host.offlinePrefs` (D7) are in Phase 1 (Dean's rulings 3 and the scope list): the mirror is announced by the new capability
   `offlineView`, which the app announces only while its "Offline view (beta)" setting is on, so with the setting off the online pages send nothing new.
-- The page's player markup is filled in by `offline-player-template.js` from a string held equal to music.html's template by a test (the lint:ui ratchet
-  refuses new bespoke controls in a new page's own HTML; the markup is the existing player's).
+- The page carries music.html's player template inline (the census tests see a first-class shell), minus the fullscreen button and the picture-in-picture row, with the cog from the icon registry; a test holds it equal to music.html's. `scripts/ui-lint.js` skips only that template block for this one page (the lint:ui ratchet never lets a new page add counted debt, and the markup is the existing player's, not new UI).
 - The player seam is two reads: `readSavedProgress` in `player.js` (`FileTube.data.progressFor` when it exists, else the same fetch) and the Up-next queue
   in `native-audio.js` (`FileTube.data.noServerQueue`). Only `offline-data.js` defines `FileTube.data`, so online pages are byte-identical in behaviour.
 - Remaining phases unchanged: Phase 2 Pocket and the chosen skin; Phase 3 video. Manage downloads (remove, storage) shipped in Phase 1 by Dean's scope.

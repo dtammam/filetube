@@ -697,10 +697,12 @@ function detectNoLegacyTokens(model, report) {
   }
 }
 
-// v1.413.0: files whose <button> markup is the EXISTING player's, copied (and held equal to music.html's #player-host-template, minus a listed set of
-// deliberate differences, by test/unit/offline-bundle.test.js), not new UI. The offline page fills the player template from this file at run time
-// so its own HTML carries no player controls; the shells that carry the same markup inline each hold it as counted debt in docs/ui-exceptions.json.
-const REUSED_PLAYER_MARKUP_FILES = new Set(['public/js/offline-player-template.js']);
+// v1.413.0: the offline page's #player-host-template block carries the EXISTING player's <button> markup, copied from music.html (held equal to it, minus
+// a listed set of deliberate differences, by test/unit/offline-bundle.test.js), not new UI. The shells that carry the same markup each hold it as
+// counted debt in docs/ui-exceptions.json; a new page may not add to that file, so for this one page the template block is skipped here. Nothing
+// else on the page is exempt: its own header, tabs and lists are held to the rule like any shell.
+const REUSED_PLAYER_TEMPLATE_PAGES = new Set(['public/offline-view.html']);
+const withoutPlayerTemplate = (file, markup) => (REUSED_PLAYER_TEMPLATE_PAGES.has(file) ? markup.replace(/<template id="player-host-template">[\s\S]*?<\/template>/, '') : markup);
 const CONTROL_CLASS = /(?:^|-)(btn|button|row|chip|badge|pill|modal|sheet|menu|avatar|thumb|toast|backdrop|scrim)$/;
 
 function detectNoBespokeControls(model, report) {
@@ -726,9 +728,8 @@ function detectNoBespokeControls(model, report) {
       report(`${file}|<button>|${first}`, `${file}:${line(m.index)}`, `<button${m[1].slice(0, 60)}`);
     }
   };
-  for (const h of model.html) buttonTag(h.file, h.markup, h.at);
+  for (const h of model.html) buttonTag(h.file, withoutPlayerTemplate(h.file, h.markup), h.at);
   for (const v of model.js) {
-    if (REUSED_PLAYER_MARKUP_FILES.has(v.file)) continue;
     for (const u of v.units) buttonTag(v.file, u.text, () => u.line);
     const c = v.code;
     for (let i = 0; i < c.length; i++) {

@@ -1010,9 +1010,9 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 
 - Dean (2026-12-02): "the offline experience becomes FileTube itself", behind a setting, tested on his real phone and library. The spike
   (simulator only, `docs/exec-plans/active/2026-12-02-offline-view.md`) passed S1 to S4, S6 and S7; S5 (lock screen, background) is a device check.
-- A new page, `public/offline-view.html` (+ `offline-view.js`, `offline-data.js`, `offline-boot.js`, `offline-player-template.js`, `css/offline.css`),
+- A new page, `public/offline-view.html` (+ `offline-view.js`, `offline-data.js`, `offline-boot.js`, `css/offline.css`),
   and `lib/offline/bundle.js` + `bundle-files.js`: `GET /api/offline/bundle` and `/api/offline/bundle/file/<sha256>` (device token only,
-  offline-api.md section 9). 19 files, about 1.95 MB; the page runs FileTube's real `player.js` and `native-audio.js`, calls no `/api` (CSP
+  offline-api.md section 9). 18 files, about 1.95 MB; the page runs FileTube's real `player.js` and `native-audio.js`, calls no `/api` (CSP
   `connect-src 'none'`) and plays through the app's native engine. The music tab groups by album with the phone's artwork, the podcasts tab by
   show, a Storage tab shows used, free and the cap with a two-tap remove, and "Try the server again" goes back to the server.
 - Bridge (add-only, schema `x-revision` 2): the offline host (`library.subscribe` / `unsubscribe`, `offline.goOnline`, the `librarySnapshot` event,
