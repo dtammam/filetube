@@ -4779,6 +4779,8 @@ offlineRoutes.registerRoutes(app, {
   watchedPct: videoQuery.WATCHED_PCT,
   podcastPlayedRatio: 0.95, // lib/podcasts/index.js applyPodcastProgress's latch
 });
+// v1.413.0 offline view (plan D1, offline-api.md section 9): the offline page's manifest and files, device token only.
+require('./lib/offline/bundle').registerRoutes(app, { version: APP_VERSION });
 
 // The visible-episode array for the requester (the SINGLE visibility decision).
 function visibleTvEpisodes(req) {

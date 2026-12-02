@@ -6677,8 +6677,7 @@ if (typeof module !== 'undefined' && module.exports) {
     // a >10-min track resumes mid-track. No "Resume at…" prompt for music.
     var progressReadBase = (currentData && typeof currentData.progressEndpoint === 'string' && currentData.progressEndpoint) || '/api/progress';
     if (currentData && currentData.resumeMode === 'music') {
-      fetch(progressReadBase + '/' + id)
-        .then(function (res) { return res.json(); })
+      readSavedProgress(progressReadBase, id)
         .then(function (data) {
           if (gen !== loadGeneration) return;
           savedProgress = data.timestamp || data.position || 0;
@@ -6694,8 +6693,7 @@ if (typeof module !== 'undefined' && module.exports) {
     // apply (a 35-minute episode resumes at 34:50, never restarts), and the
     // video "Resume at…" overlay never appears (the music no-prompt posture).
     if (currentData && currentData.resumeMode === 'podcast') {
-      fetch(progressReadBase + '/' + id)
-        .then(function (res) { return res.json(); })
+      readSavedProgress(progressReadBase, id)
         .then(function (data) {
           if (gen !== loadGeneration) return;
           savedProgress = data.position || data.timestamp || 0;
@@ -6760,6 +6758,15 @@ if (typeof module !== 'undefined' && module.exports) {
       .catch(function (e) {
         console.error('Error fetching progress:', e);
       });
+  }
+
+  // v1.413.0 offline view (plan D5): the saved-position read of a music or podcast load. Online it is the same fetch it always was
+  // (window.FileTube.data is absent); on the offline page FileTube.data (public/js/offline-data.js) answers it from the app's library
+  // snapshot, because that page never calls /api.
+  function readSavedProgress(base, id) {
+    var data = window.FileTube && window.FileTube.data;
+    if (data && typeof data.progressFor === 'function') return data.progressFor(base, id);
+    return fetch(base + '/' + id).then(function (res) { return res.json(); });
   }
 
   function startProgressSaver() {

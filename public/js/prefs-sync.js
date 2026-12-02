@@ -57,6 +57,7 @@
   // act only AFTER the server's values landed runs now (once; a later refresh finds none waiting).
   function settleBoot() {
     bootSynced = true;
+    scheduleMirror(); // v1.413.0: the first mirror goes out after the boot reconcile (a no-op without the offlineView capability)
     var w = bootWaiters.splice(0);
     for (var i = 0; i < w.length; i++) { try { w[i](); } catch (_) { /* a waiter must never break the sync */ } }
   }
@@ -127,7 +128,34 @@
     } catch (_) { /* fetch unavailable - local-only */ }
   }
 
+  // v1.413.0 offline view (plan D7, Dean's ruling 3): the look and player preferences the offline page reads go to the app (prefs.mirror),
+  // kept per server on the phone. Sent only when the host announces `offlineView` (the app's "Offline view (beta)" setting is on); with no
+  // host, or the setting off, this is a silent no-op and nothing changes. The offline page's own changes never come back (a skin picked
+  // offline stays on the phone; the server's value wins again at the next mirror).
+  var mirrorTimer = null;
+  function mirrorToHost() {
+    try {
+      var h = window.FileTube && window.FileTube.host;
+      if (!h || !h.present || typeof h.has !== 'function' || !h.has('offlineView')) return;
+      var keys = h.mirrorKeys || [], values = {};
+      for (var i = 0; i < keys.length; i++) {
+        var v = rawGetItem.call(window.localStorage, keys[i]);
+        if (typeof v === 'string' && v.length <= 4096) values[keys[i]] = v;
+      }
+      h.post('prefs.mirror', { values: values });
+    } catch (_) { /* the mirror never breaks the page */ }
+  }
+  function scheduleMirror() {
+    if (mirrorTimer) return;
+    mirrorTimer = setTimeout(function () { mirrorTimer = null; mirrorToHost(); }, DEBOUNCE_MS);
+  }
+  function isMirrored(key) {
+    var h = window.FileTube && window.FileTube.host;
+    return !!(h && h.mirrorKeys && h.mirrorKeys.indexOf(key) >= 0);
+  }
+
   function mirrorSet(key, value) {
+    if (isMirrored(key)) scheduleMirror();
     var at = Date.now();
     stamp(key, at);
     pending[key] = { value: String(value), updatedAt: at };
@@ -177,6 +205,7 @@
       meta[key] = Number(row.updatedAt);
       delete pending[key]; // the server just won this key - a buffered boot write must not re-fight it (QA W2)
       if (key === 'ft-era' || key === 'ft-mode') changedTheme = true;
+      if (isMirrored(key)) scheduleMirror();
     }
     writeMeta(meta);
     if (changedTheme) {

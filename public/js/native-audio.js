@@ -902,6 +902,7 @@
       var loadRev = rev;
       var cur = items[idx];
       if (!cur || typeof win.fetch !== 'function') return;
+      if (win.FileTube && win.FileTube.data && win.FileTube.data.noServerQueue === true) return; // v1.413.0: the offline page has no server queue
       var p;
       try { p = win.fetch('/api/queue'); } catch (_) { return; }
       Promise.resolve(p).then(function (res) { return res && res.ok ? res.json() : null; }).catch(function () { return null; }).then(function (q) {
