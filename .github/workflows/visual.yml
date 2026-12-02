@@ -73,7 +73,7 @@ jobs:
       VISUAL_DATA_DIR: /tmp/filetube-visual-data
       TZ: UTC
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v5
         with:
@@ -140,7 +140,7 @@ jobs:
       pull-requests: write
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -217,7 +217,7 @@ jobs:
     outputs:
       run: ${{ steps.find.outputs.run }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -273,7 +273,7 @@ jobs:
       VISUAL_DATA_DIR: /tmp/filetube-visual-data
       TZ: UTC
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v5
         with:
@@ -338,7 +338,7 @@ jobs:
       pull-requests: write
       actions: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
