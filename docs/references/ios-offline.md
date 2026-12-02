@@ -88,3 +88,10 @@ below changes a line above and says why. The app's reference is [offline-api.md]
    A batch more than 5 minutes ahead of server time is refused with `400 restamp`.
 7. **Per-child items for an album or season** (FileTube Root with the iOS Root, 2026-10-11): a `download` event is always one
    single-item kind; an album or season add reports its members with `parentKind` + `parentId`, and the web rolls the badge up.
+
+## Note 2026-12-02 (v1.413.0): the offline view
+
+When the app's "Offline view (beta)" setting is on, the native Downloads screen becomes the FALLBACK and the offline view (a FileTube page the app saved from this
+server, [native-bridge.md](native-bridge.md) section 7) is what opens when the server is unreachable. Downloads, the catalogue, the progress queue and the
+sync rules in this document are unchanged. Videos stay on the native Downloads screen until the offline view can play them.
+

@@ -151,3 +151,16 @@ unchanged. Native fetches its media with a short-lived media token in the query 
 radio itself and posts progress and plays to the same online routes the web uses. The FileTube half is [the native-audio
 plan](../exec-plans/completed/2026-10-28-native-audio.md); details and owners: [native-bridge.md](native-bridge.md) sections 2, 3, 5 and 6;
 the token: [offline-api.md](offline-api.md) section 8.
+
+## Addendum 2026-12-02 (v1.413.0): offline looks like FileTube (amends "Offline is native-only")
+
+Dean (2026-12-02): the offline experience becomes FileTube itself. "Offline is native-only" above stands for what native still owns: the downloaded
+files, the catalogue, the audio engine, the lock screen and the fallback screen. What changes is the offline UI: when the server is unreachable (and the
+app's "Offline view (beta)" setting is on) the app shows an offline PAGE that THIS server publishes (`public/offline-view.html` and the exact files it
+loads, [offline-api.md](offline-api.md) section 9), which the app saved from the server whenever it was online and serves from its own scheme
+(`filetube-offline://app`) in a second web view. It needs no service worker (the page is served by the app, not by a worker), it is checked file by
+file against the server's manifest, it is keyed by server, and it is replaced atomically when the server's version changes. Music and podcasts
+only on day one; the page plays through FileTube's own player into the native engine. The native Downloads screen stays the fallback when no saved page exists or
+the saved copy fails its check. The bridge gains an offline host with its own narrow message table ([native-bridge.md](native-bridge.md) section 7).
+Plan: [offline-view](../exec-plans/active/2026-12-02-offline-view.md).
+

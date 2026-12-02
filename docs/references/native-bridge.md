@@ -25,7 +25,7 @@ window.FileTubeHost = {
   bridge: 1,                       // the contract major version
   app: { name: 'filetube-ios', version: '0.1.0', build: '1' },
   platform: 'ios',                 // informational only; the web never branches on it
-  capabilities: ['orientation', 'haptics', 'battery', 'serverSettings', 'statusBar', 'network', 'downloads', 'mediaFetch', 'nativeAudio', 'nativeVideoAudio', 'nativeVideo', 'nativeVideoDock', 'nativeVideoPip', 'nativeTabBar', 'idleDisplay'],
+  capabilities: ['orientation', 'haptics', 'battery', 'serverSettings', 'statusBar', 'network', 'downloads', 'mediaFetch', 'nativeAudio', 'nativeVideoAudio', 'nativeVideo', 'nativeVideoDock', 'nativeVideoPip', 'nativeTabBar', 'idleDisplay', 'offlineLibrary', 'offlineView'],
   post: function (msg) { window.webkit.messageHandlers.filetube.postMessage(msg); }
 };
 ```
@@ -145,8 +145,11 @@ native asks `GET /api/music/radio` with (mirroring music.js fetchAutoplayPicks: 
 `track` carries one (never a podcast, a video or a TV episode). **Snapshots:** the web REPLACES its view with every `audioState` and reads `audioTick` as a position delta; a snapshot
 whose `rev` is older than the web's last `audio.load` is dropped. **The server Up-next queue** (`/api/queue`): when it holds entries,
 the web flattens them into the Item list it sends; a queue edit while hosted re-sends `audio.load` (rev + 1) at the current index and
-position; native stays queue-dumb. **Downloaded items:** native looks its own catalogue up by `kind` + `id` and plays the local copy;
-an Item carries no `localSrc`. **What stays on the web element** (the web stops native with `audio.stop` first): a video on
+position; native stays queue-dumb. **Downloaded items:** an Item carries no `localSrc`. CORRECTED 2026-12-02 (v1.413.0): until then this sentence said native looks its own
+catalogue up by `kind` + `id` and plays the local copy; that was never built. The engine's resolver was token-only, so an Item played from the SERVER
+page always streams from the server (with a media token), whether or not the phone holds a copy (the web's own `localSrc` path covers the
+web element only). What is true since v1.413.0: a session loaded from the OFFLINE page (section 7) resolves every Item to the phone's file by `kind` +
+`id`, with no token and no network, and fails an Item that names no downloaded row of this server; the server page's sessions are unchanged. **What stays on the web element** (the web stops native with `audio.stop` first): a video on
 screen, the Feed's cards, a book's read-aloud audio, a library item opened on the watch page, and - without `nativeVideoAudio` - a
 Listen row (a video played as audio from the watch page: its id is a video's, which the audio file route does not serve; with the
 capability it is a `video` Item, below). **An engine that lost its queue** (the app's
@@ -310,6 +313,9 @@ address is a FileTube server and whether the bridge versions overlap, before loa
 | nativeVideoAudio | a pure widening of nativeAudio: the engine also accepts a video or a TV episode as SOUND; in v1.398.0 the web sends only a Listen row (a video played as audio from the watch page) | a Listen row is proxied like a track; the background handoff of a playing video was NOT built (the spike failed; a native video surface is the next plan) (v1.398.0) |
 | idleDisplay | the web owns Hold and its stage clock (skin-surface.js: 30 s to the dim, 5 min to letting the phone lock, a touch wakes); native owns the idle timer, the brightness and the frame rate, and never times anything | a host with `idleDisplay` really keeps the phone awake and really dims it; without it the web's Screen Wake Lock and dim layer do what they can (v1.408.0) |
 
+| offlineLibrary | native owns the library, the files and the page it serves; the OFFLINE page asks (`library.subscribe`) and displays | public/js/offline-data.js (v1.413.0). Announced ONLY by the offline web view |
+| offlineView | native owns the setting and the mirrored values (per server, on the phone); the SERVER page decides what to mirror | public/js/prefs-sync.js (v1.413.0). Announced ONLY by the server web view while the app's "Offline view (beta)" setting is on |
+
 ## 6. Release of held capabilities
 
 Like `orientation` and `battery`, `statusBar` (hidden), `network` (subscribed), `downloads` (subscribed) and the `nativeAudio`
@@ -332,3 +338,33 @@ same way: on every main-frame navigation commit, when the web view goes away, an
 host turns the idle timer back on and restores the brightness it remembered, and on `didBecomeActive` re-applies the last
 `display.hold` / `display.dim` it was sent; the web posts both false on `pagehide`, re-sends what Hold still wants on a persisted
 `pageshow`, and re-sends both after a hide when the page shows again (the engine's registry, beside the status bar's).
+
+## 7. The offline host (v1.413.0, contract v1, add-only; schema `x-revision` 2)
+
+The iOS app can run a SECOND web view that shows the offline page this server publishes (`public/offline-view.html`, saved by the app from
+[offline-api.md](offline-api.md) section 9 and served from its own scheme, `filetube-offline://app`) while the server is unreachable. It is behind the
+app's "Offline view (beta)" setting, off by default. Two web views means two hosts, each locked to its own origin with its own message table; the
+schema marks every type with `x-hosts` (`"server"`, `"offline"`, or both), and a type with no annotation is server-only.
+
+| | Server host | Offline host |
+|---|---|---|
+| Origin it accepts messages from (main frame only) | the configured server | `filetube-offline://app` |
+| Capabilities it announces | the usual set, plus `offlineView` while the setting is on | `network`, `battery`, `nativeAudio`, `offlineLibrary` |
+| Types the web may send | every type EXCEPT `library.*` and `offline.goOnline` | `host.hello`, `host.ready`, `orientation.*`, `statusBar.*`, `haptics.*`, `display.*`, `battery.*`, `network.*`, `library.subscribe` / `unsubscribe`, `audio.*`, `downloads.remove`, `offline.goOnline` |
+| Dropped and logged | `library.*`, `offline.goOnline` | everything else: `downloads.add` / `subscribe` / `unsubscribe` / `show`, `host.openServerSettings`, `nav.bar`, `video.surface`, `video.pip`, `prefs.mirror`, and every future type unless the schema marks it `offline` |
+
+New types: `library.subscribe` / `library.unsubscribe` (offline), `offline.goOnline` (offline: "Try the server again"; native retries the server and swaps back
+to the server web view when it answers), `prefs.mirror { values }` (server, with `offlineView`), and the event `librarySnapshot { data: 1, items, storage }`
+(offline). `librarySnapshot` carries every DONE music and podcast row of this server (videos are not in the offline view): one on subscribe and a fresh full
+one after every catalogue change (at most one per second, one per 5 s when only positions changed); the web REPLACES its view with each; a bad row is
+dropped, never the snapshot, and `data` other than 1 drops it. A row's `src` and `artworkSrc` are same-origin paths (`/media/<kind>/<stem>`,
+`/art/<kind>/<stem>`); the page uses them only as media and image sources. `prefs.mirror` carries the look and player preferences (`ft-era`, `ft-mode`,
+`ft-modern-mode`, `ft-icons`, `ft-music-skin`, `ft-music-shuffle`, `ft-star-ratings`; at most 32 keys, each value at most 4096 characters; a bad key or value
+drops the whole message); native keeps them per server on the phone and hands them to the offline page as `host.offlinePrefs` at document start. A skin or setting changed
+on the offline page stays on the phone; the next mirror from the server page wins again (Dean's ruling 3: no new write path).
+
+Native-side rules that do not trust the page: `audio.load` from the offline host plays only DONE rows of this server by `kind` + `id`, from the local file
+(an Item with no row fails as `other`), never the network, never a media token, no radio; progress goes to the row and the app's offline progress
+queue (synced with the server's newer-wins rule, offline-api.md section 5), with no play counts; `downloads.remove` removes only rows of this server, one
+message per item or container. The offline web view navigates nowhere but `filetube-offline://app`, and `connect-src 'none'` makes "the offline page never calls
+`/api`" structural. The server web view cancels `filetube-offline` in every frame.

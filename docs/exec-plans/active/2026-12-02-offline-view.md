@@ -3,11 +3,11 @@ plan: offline-view
 harness: v2 · full (moves the bridge trust boundary)
 branch: plan/offline-view
 anchor: spec
-status: Draft (design ruled by Dean 2026-12-02; spike next)
-next: the spike (step 0), then phase 1
+status: Building
+next: the review gate on both Phase 1 branches (FileTube v1.413.0, iOS v0.21.0), then Dean's device checks (docs/DEVICE-CHECKS.md), then Phase 2
 design: Rulings approved by Dean 2026-12-02 (AskUserQuestion): see Dean's rulings
 gate: pending
-builder: tbd
+builder: Sonnet subagents under the FileTube Root
 ---
 
 # Offline that looks like FileTube (a cached web view)
@@ -418,3 +418,33 @@ and the app keeps the native screen, so the app can ship first.
 ## Gate
 
 pending
+
+## The spike results (2026-12-02, simulator only)
+
+Branches `spike/offline-view` in both repos (reference only, never merged); the iOS results doc is `docs/results/2026-12-02-offline-spike-sim.md` in filetube-ios.
+S1 cache, S2 serve offline, S3 catalogue over the bridge, S4 play through FileTube's player, S6 resume and progress, S7 boundary: PASS on the simulator
+(bundle 1,838,504 bytes in 14 files, fetched and verified in 0.05 to 0.1 s; the offline page up 331 ms after the web view was created; `localStorage` on
+`filetube-offline://app` persists across launches; 2 `/api` attempts by `player.js` and `native-audio.js` for a music load, none by common.js, which was not
+loaded). S5 (lock screen, background) is device-only. Six findings changed the design:
+
+1. `player.js` reads `formatDuration`, `clampPositionState` and `resolveAudioArtUrl` as globals from `common.js`. Built: `public/js/player-support.js`.
+2. The native-bridge.md sentence "native looks its own catalogue up" was never built; the engine's resolver was token-only. Built: a local-first resolver for
+   sessions loaded from the OFFLINE page only (the server page streams as before); native-bridge.md corrected.
+3. Music's smart-resume restarts any track under 10 minutes and needs a duration. Built: native backfills the duration from the engine; the rule stays and is
+   stated in the device checks.
+4. Every `public/*.html` is a shell to the census tests. Built: an explicit exemption list (`test/helpers/shell-census.js`), no inline script on the page.
+5. The server view's policy handed an unknown scheme from a subframe to iOS. Built: the offline scheme is cancelled in every frame and an unknown subframe
+   scheme is cancelled (iOS).
+6. Every offline path (not only media and art) passes the same origin guards (iOS).
+
+## Phase 1 build notes (v1.413.0, differences from the design above)
+
+- The entry is `public/offline-view.html` (not `offline.html`: a lock test keeps that name deleted forever for the removed v1.26.4 offline worker page).
+- `prefs.mirror` and `host.offlinePrefs` (D7) are in Phase 1 (Dean's rulings 3 and the scope list): the mirror is announced by the new capability
+  `offlineView`, which the app announces only while its "Offline view (beta)" setting is on, so with the setting off the online pages send nothing new.
+- The page's player markup is filled in by `offline-player-template.js` from a string held equal to music.html's template by a test (the lint:ui ratchet
+  refuses new bespoke controls in a new page's own HTML; the markup is the existing player's).
+- The player seam is two reads: `readSavedProgress` in `player.js` (`FileTube.data.progressFor` when it exists, else the same fetch) and the Up-next queue
+  in `native-audio.js` (`FileTube.data.noServerQueue`). Only `offline-data.js` defines `FileTube.data`, so online pages are byte-identical in behaviour.
+- Remaining phases unchanged: Phase 2 Pocket and the chosen skin; Phase 3 video. Manage downloads (remove, storage) shipped in Phase 1 by Dean's scope.
+
