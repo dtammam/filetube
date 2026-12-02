@@ -751,7 +751,7 @@ test('a long press whose finger then drifts: opening the card menu drops the dra
 
 test('CSS lock: at rest the wrapper clips nothing and transforms nothing; four buttons never outgrow a narrow card', () => {
   const css = read('css/style.css');
-  const REST = '.modern-home-mode #video-grid > .ui-swipe:not(.is-open):not(.is-dragging):not(.is-leaving)';
+  const REST = '.modern-home-mode #video-grid > .ui-swipe:not(.is-open):not(.is-dragging):not(.is-leaving):not(.is-committed)';
   assert.ok(css.includes(REST + ' { overflow: visible; }'), 'no clip at rest (the shared rule clips)');
   assert.ok(css.includes(REST + ' > .ui-swipe__content { transform: none; }'), 'no stacking context per card at rest');
   assert.match(css, /\.modern-home-mode #video-grid > \.ui-swipe \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\);\s*min-width: 0;/, 'the card stretches to its row, a long title cannot widen the track');

@@ -7685,13 +7685,13 @@ body[data-view="home"] .modern-select { display: inline-flex; }
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
-.modern-home-mode #video-grid > .ui-swipe:not(.is-open):not(.is-dragging):not(.is-leaving) { overflow: visible; }
+.modern-home-mode #video-grid > .ui-swipe:not(.is-open):not(.is-dragging):not(.is-leaving):not(.is-committed) { overflow: visible; }
 .modern-home-mode #video-grid > .ui-swipe > .ui-swipe__content {
   min-width: 0;
   /* the shared rule's pan-y, keeping pinch zoom: a card fills the phone's screen */
   touch-action: pan-y pinch-zoom;
 }
-.modern-home-mode #video-grid > .ui-swipe:not(.is-open):not(.is-dragging):not(.is-leaving) > .ui-swipe__content { transform: none; }
+.modern-home-mode #video-grid > .ui-swipe:not(.is-open):not(.is-dragging):not(.is-leaving):not(.is-committed) > .ui-swipe__content { transform: none; }
 /* the card slides off to the left, then leaves the grid (main.js slideCardAway) */
 .modern-home-mode #video-grid > .ui-swipe.is-leaving { pointer-events: none; }
 .modern-home-mode #video-grid > .ui-swipe.is-leaving > .ui-swipe__content { transform: translateX(-100%); }
@@ -7711,10 +7711,19 @@ body[data-view="home"] .modern-select { display: inline-flex; }
   font: var(--t-caption);
   overflow-wrap: anywhere;
 }
+.modern-home-mode #video-grid .ui-swipe.is-committing .ui-swipe__action:not(.ui-swipe__action--full) {
+  padding-left: 0;
+  padding-right: 0;
+}
 /* breakpoints 481-1199px: three-up cards as narrow as ~140px, where four buttons in a row are wider than
    the card (measured: 176px on a 167px card at 820) and the full swipe could never be reached. Two by two. */
 @media (min-width: 481px) and (max-width: 1199px) {
   .modern-home-mode #video-grid .ui-swipe__actions { display: grid; grid-template-columns: repeat(2, var(--hit)); }
+  /* a stretched area shares the gap by column; past the full-swipe point it is the flex row again, so the
+     others can fold away and Trash fills the gap (the layout changes at that one instant, it is not animated) */
+  .modern-home-mode #video-grid .ui-swipe.is-dragging:not(.is-committing) .ui-swipe__actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modern-home-mode #video-grid .ui-swipe.is-committing .ui-swipe__actions,
+  .modern-home-mode #video-grid .ui-swipe.is-committed .ui-swipe__actions { display: flex; }
   .modern-home-mode #video-grid .ui-swipe__action { min-height: 0; }
   /* three buttons (a podcast has no Hide): Trash takes the whole trailing row */
   .modern-home-mode #video-grid .ui-swipe__action:last-child:nth-child(odd) { width: auto; grid-column: 1 / -1; }

@@ -185,7 +185,7 @@ test('ui.css: every list-child rule has its swipe-wrapped twin; a closed underla
     assert.ok(a && b, `${plain} has its twin ${twin}`);
     assert.strictEqual(a.body, b.body, `${twin} carries the same declarations`);
   }
-  const hide = ruleWith('.ui-swipe:not(.is-open):not(.is-dragging) > .ui-swipe__actions');
+  const hide = ruleWith('.ui-swipe:not(.is-open):not(.is-dragging):not(.is-committed) > .ui-swipe__actions');
   assert.ok(hide && /visibility:\s*hidden/.test(hide.body), 'a closed row paints no underlay');
   const surf = ruleWith('.ui-sheet .ui-swipe__content');
   assert.ok(surf && /background-color:\s*var\(--surface-overlay\)/.test(surf.body));

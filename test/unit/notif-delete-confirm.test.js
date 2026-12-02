@@ -7,7 +7,8 @@
 // REAL ui.js (sheet / menu / confirm) and the REAL interaction.js (onActionMenu,
 // swipeRow) bound to one jsdom window (test/helpers/notif-panel-harness.js). Delete file
 // is reached from the row menu (kebab, long-press, desktop right-click) and from a swipe
-// left's Delete button; a full swipe dismisses. The assertion that matters is the
+// left's Delete button or a full swipe (v1.411.0: both trash with no confirm and answer with an Undo toast; the
+// menu keeps its confirm; an engine row's full swipe dismisses). The assertion that matters is the
 // request log: NO path reaches DELETE /api/videos/:id unless ui.confirm resolved true,
 // and one OK sends exactly one request, with the same endpoint the v1.161 button used.
 
@@ -66,7 +67,10 @@ test('D8.3 / v1.376.0 W2: a podcast row offers Watch later and Delete (its own r
     assert.deepStrictEqual(Array.from(h.wrap(43).querySelectorAll('.ui-swipe__action')).map((b) => b.dataset.action), ['dismiss', 'delete']);
     assert.deepStrictEqual(Array.from(h.wrap(44).querySelectorAll('.ui-swipe__action')).map((b) => b.dataset.action), ['dismiss']);
     assert.deepStrictEqual(Array.from(h.wrap(41).querySelectorAll('.ui-swipe__action')).map((b) => [b.dataset.action, b.className]),
-      [['dismiss', 'ui-swipe__action ui-swipe__action--neutral'], ['delete', 'ui-swipe__action ui-swipe__action--danger']]);
+      [['dismiss', 'ui-swipe__action ui-swipe__action--neutral'], ['delete', 'ui-swipe__action ui-swipe__action--danger ui-swipe__action--full']],
+      'the Delete button is the full-swipe action on a row with a file');
+    assert.deepStrictEqual(Array.from(h.wrap(44).querySelectorAll('.ui-swipe__action')).map((b) => b.className),
+      ['ui-swipe__action ui-swipe__action--neutral ui-swipe__action--full'], 'an engine row\'s full swipe is Dismiss');
   } finally { await h.teardown(); }
 });
 
@@ -125,38 +129,155 @@ for (const how of DISMISSALS) {
   });
 }
 
-for (const how of DISMISSALS) {
-  test(`swipe left, tap Delete, then ${how}: NO delete request`, async () => {
-    const h = await mountBell();
-    try {
-      await h.open();
-      await h.swipe(41, 120); // past half the two actions (154px): snaps open, short of a full swipe
-      assert.ok(h.wrap(41).classList.contains('is-open'), 'the row is swiped open');
-      h.tap(h.swipeAction(41, 'delete'));
-      await h.waitConfirm();
-      assert.ok(!h.wrap(41).classList.contains('is-open'), 'choosing an action closed the row');
-      dismissConfirm(h, how);
-      await closedConfirm(h);
-      await wait(30);
-      assert.deepStrictEqual(h.deletes(), []);
-      assert.strictEqual(h.dismissals().length, 0);
-    } finally { await h.teardown(); }
-  });
+// v1.411.0 (Dean, 2026-12-02): the swipe's Delete (the revealed button AND a full swipe) moves the item to
+// Trash with NO confirm and answers with an Undo toast; only the row MENU's Delete asks.
+const RESTORE_TRASH_ID = 'trash-77';
+function trashRoutes(extra) {
+  return (method, url) => {
+    if (extra) { const r = extra(method, url); if (r) return r; }
+    if (method === 'DELETE' && url.indexOf('/api/videos/') === 0) return res(200, { success: true, trashed: true, trashId: RESTORE_TRASH_ID });
+    if (method === 'DELETE' && url.indexOf('/api/podcasts/episodes/') === 0) return res(200, { ok: true, status: 'trashed' });
+    return null;
+  };
 }
+function toastLog(h) {
+  const log = [];
+  h.w.showToast = (m, action) => { log.push({ m, action }); };
+  return log;
+}
+const restores = (h) => h.calls.filter((c) => c.method === 'POST' && /\/restore$/.test(c.url));
+const fullSwipe = (h, id) => h.drag(h.row(id), [380, 380 - Math.ceil(ROW_W * 0.6) - 5, 380 - Math.ceil(ROW_W * 0.6) - 40]);
 
-test('a fast full swipe past 60% DISMISSES (the same POST as before) and never deletes, on a deletable media row', async () => {
-  const h = await mountBell();
+test('the revealed Delete button trashes THAT row with no confirm, dismisses its notification and offers Undo', async () => {
+  const h = await mountBell({ route: trashRoutes() });
+  const toasts = toastLog(h);
   try {
     await h.open();
-    const fullAt = Math.ceil(ROW_W * 0.6);
-    h.drag(h.row(41), [380, 380 - fullAt - 5]); // two samples, far: a flick
-    await until(() => h.dismissals().length === 1, 'the dismiss');
+    await h.swipe(42, 120);
+    assert.ok(h.wrap(42).classList.contains('is-open'), 'swiped open, short of the full swipe');
+    h.tap(h.swipeAction(42, 'delete'));
+    await until(() => !h.row(42), 'the row to leave');
+    assert.strictEqual(h.confirm(), null, 'no question');
+    assert.deepStrictEqual(h.deletes().map((d) => d.url), ['/api/videos/' + encodeURIComponent('Vídeo-Two')]);
+    assert.deepStrictEqual(h.dismissals().map((d) => JSON.parse(d.body)), [{ id: 42 }]);
+    assert.deepStrictEqual(toasts.map((t) => [t.m, t.action && t.action.label]), [['Moved to Trash', 'Undo']]);
+    assert.ok(h.row(41) && h.row(43) && h.row(44), 'only that row left');
+  } finally { await h.teardown(); }
+});
+
+test('a FULL swipe on a media row trashes THAT row (its own id, not an index) with no confirm; Undo calls the restore route once', async () => {
+  const h = await mountBell({ route: trashRoutes() });
+  const toasts = toastLog(h);
+  try {
+    await h.open();
+    fullSwipe(h, 42); // the second row
+    assert.ok(h.wrap(42).classList.contains('is-committed'), 'the row slid off, waiting for the server');
+    await until(() => !h.row(42), 'the row to leave');
+    assert.strictEqual(h.confirm(), null, 'no question');
+    assert.deepStrictEqual(h.deletes().map((d) => d.url), ['/api/videos/' + encodeURIComponent('Vídeo-Two')], 'the row\'s own mediaId');
+    assert.deepStrictEqual(h.dismissals().map((d) => JSON.parse(d.body)), [{ id: 42 }], 'and its own notification id');
+    assert.deepStrictEqual(toasts.map((t) => t.m), ['Moved to Trash']);
+    assert.ok(h.row(41) && h.row(43) && h.row(44), 'the other rows stay');
+    toasts[0].action.onAction();
+    await until(() => restores(h).length === 1, 'the restore');
+    assert.deepStrictEqual(restores(h).map((c) => [c.method, c.url]), [['POST', '/api/trash/' + RESTORE_TRASH_ID + '/restore']]);
     await wait(30);
-    assert.deepStrictEqual(JSON.parse(h.dismissals()[0].body), { id: 41 });
-    assert.deepStrictEqual(h.deletes(), [], 'a full swipe never deletes');
-    assert.strictEqual(h.confirm(), null, 'and never even asks');
-    await until(() => !h.row(41), 'the dismissed row leaves');
-    assert.ok(h.row(42), 'the other rows stay');
+    assert.strictEqual(restores(h).length, 1, 'once');
+    assert.strictEqual(h.dismissals().length, 1, 'the notification stays dismissed: Undo restores the file only');
+    assert.strictEqual(toasts[toasts.length - 1].m, 'Restored');
+  } finally { await h.teardown(); }
+});
+
+test('a FULL swipe on a podcast row trashes the episode through its own route; Undo calls the episode restore route', async () => {
+  const h = await mountBell({ route: trashRoutes() });
+  const toasts = toastLog(h);
+  try {
+    await h.open();
+    fullSwipe(h, 43);
+    await until(() => !h.row(43), 'the row to leave');
+    assert.deepStrictEqual(h.deletes().map((d) => d.url), ['/api/podcasts/episodes/ep-1'], 'the episode route, never /api/videos');
+    assert.strictEqual(h.confirm(), null);
+    assert.deepStrictEqual(toasts.map((t) => [t.m, t.action && t.action.label]), [['Moved to Trash', 'Undo']]);
+    toasts[0].action.onAction();
+    await until(() => restores(h).length === 1, 'the restore');
+    assert.deepStrictEqual(restores(h).map((c) => c.url), ['/api/podcasts/episodes/ep-1/restore']);
+  } finally { await h.teardown(); }
+});
+
+test('an engine row\'s full swipe only DISMISSES: no delete, no confirm', async () => {
+  const h = await mountBell({ route: trashRoutes() });
+  try {
+    await h.open();
+    fullSwipe(h, 44);
+    await until(() => h.dismissals().length === 1, 'the dismiss');
+    assert.deepStrictEqual(JSON.parse(h.dismissals()[0].body), { id: 44 });
+    assert.deepStrictEqual(h.deletes(), []);
+    assert.strictEqual(h.confirm(), null);
+    await until(() => !h.row(44), 'the dismissed row leaves');
+    assert.ok(h.row(41) && h.row(42) && h.row(43));
+  } finally { await h.teardown(); }
+});
+
+test('a failed trash by full swipe brings the row back (closed, takes a press again), dismisses nothing and says so', async () => {
+  const h = await mountBell({ route: (method, url) => (method === 'DELETE' ? res(500, {}) : null) });
+  const toasts = toastLog(h);
+  try {
+    await h.open();
+    fullSwipe(h, 41);
+    assert.ok(h.wrap(41).classList.contains('is-committed'));
+    await until(() => toasts.length > 0, 'the error toast');
+    assert.deepStrictEqual(toasts.map((t) => t.m), ['Could not delete the video.']);
+    assert.ok(h.row(41), 'the row stays');
+    assert.ok(!h.wrap(41).classList.contains('is-committed'), 'it is no longer slid off');
+    assert.strictEqual(h.wrap(41).style.getPropertyValue('--swipe-x'), '0px', 'back at rest');
+    assert.strictEqual(h.dismissals().length, 0);
+    await wait(450);
+    await h.swipe(41, 120);
+    assert.ok(h.wrap(41).classList.contains('is-open'), 'and it swipes again');
+  } finally { await h.teardown(); }
+});
+
+test('a double tap on the revealed Delete sends ONE DELETE; a double tap on the menu item opens ONE confirm', async () => {
+  const h = await mountBell({ route: trashRoutes() });
+  toastLog(h);
+  try {
+    await h.open();
+    await h.swipe(41, 120);
+    const del = h.swipeAction(41, 'delete');
+    h.tap(del);
+    h.tap(del); // the row closed on the first tap: the second is inert
+    await until(() => !h.row(41), 'the row to leave');
+    await wait(30);
+    assert.strictEqual(h.deletes().length, 1, 'one request');
+    const items = await h.openMenu(42);
+    h.click(items['Delete file']);
+    h.click(items['Delete file']); // tapped again while the menu animates out
+    await h.waitConfirm();
+    await wait(30);
+    assert.strictEqual(h.openConfirms(), 1, 'one dialog');
+    dismissConfirm(h, 'esc');
+    await closedConfirm(h);
+    await wait(30);
+    assert.strictEqual(h.deletes().length, 1, 'the menu path asked and nothing more was sent');
+  } finally { await h.teardown(); }
+});
+
+test('the row MENU\'s Delete still asks before anything is sent, even after a swipe trash elsewhere', async () => {
+  const h = await mountBell({ route: trashRoutes() });
+  toastLog(h);
+  try {
+    await h.open();
+    fullSwipe(h, 41);
+    await until(() => !h.row(41), 'the row to leave');
+    h.click((await h.openMenu(42))['Delete file']);
+    const c = await h.waitConfirm();
+    assert.strictEqual(c.title, 'Move to Trash?');
+    assert.strictEqual(h.deletes().length, 1, 'only the swipe\'s request so far');
+    dismissConfirm(h, 'cancel');
+    await closedConfirm(h);
+    await wait(30);
+    assert.strictEqual(h.deletes().length, 1);
+    assert.ok(h.row(42));
   } finally { await h.teardown(); }
 });
 
@@ -175,32 +296,6 @@ test('swipe then tap the row content: only closes the row - no navigation, no ma
     assert.deepStrictEqual(h.deletes(), []);
     assert.strictEqual(h.confirm(), null);
     assert.strictEqual(h.calls.filter((c) => c.url === '/api/notifications/read').length, 1, 'only the second, closed-row tap marks read');
-  } finally { await h.teardown(); }
-});
-
-test('a double tap on the revealed Delete opens ONE confirm; a double tap on the menu item opens ONE confirm', async () => {
-  const h = await mountBell();
-  try {
-    await h.open();
-    await h.swipe(41, 120);
-    const del = h.swipeAction(41, 'delete');
-    h.tap(del);
-    h.tap(del); // the row closed on the first tap: the second is inert
-    await h.waitConfirm();
-    await wait(30);
-    assert.strictEqual(h.openConfirms(), 1, 'one dialog');
-    dismissConfirm(h, 'cancel');
-    await closedConfirm(h);
-    const items = await h.openMenu(41);
-    h.click(items['Delete file']);
-    h.click(items['Delete file']); // tapped again while the menu animates out
-    await h.waitConfirm();
-    await wait(30);
-    assert.strictEqual(h.openConfirms(), 1, 'one dialog');
-    dismissConfirm(h, 'esc');
-    await closedConfirm(h);
-    await wait(30);
-    assert.deepStrictEqual(h.deletes(), []);
   } finally { await h.teardown(); }
 });
 
@@ -232,8 +327,9 @@ test('keyboard: Enter / Space / a detail-0 click on a CLOSED row\'s Delete do no
   } finally { await h.teardown(); }
 });
 
-test('two rows swiped open in sequence: the first closes, its Delete goes inert; only the open row\'s Delete asks', async () => {
+test('two rows swiped open in sequence: the first closes, its Delete goes inert; only the open row\'s Delete trashes', async () => {
   const h = await mountBell();
+  h.w.showToast = () => {};
   try {
     await h.open();
     await h.swipe(41, 120);
@@ -247,12 +343,9 @@ test('two rows swiped open in sequence: the first closes, its Delete goes inert;
     assert.ok(!h.wrap(42).classList.contains('is-open'), 'a press outside the open row closed it too');
     await h.swipe(42, 120);
     h.tap(h.swipeAction(42, 'delete'));
-    const c = await h.waitConfirm();
-    assert.match(c.sheet.textContent, /"Vídeo Two"/, 'the confirm names the row that asked');
-    dismissConfirm(h, 'scrim');
-    await closedConfirm(h);
+    await until(() => h.deletes().length === 1, 'the open row\'s DELETE');
     await wait(30);
-    assert.deepStrictEqual(h.deletes(), []);
+    assert.deepStrictEqual(h.deletes().map((d) => d.url), ['/api/videos/' + encodeURIComponent('Vídeo-Two')], 'only the open row, and no question');
   } finally { await h.teardown(); }
 });
 
@@ -308,20 +401,6 @@ test('POSITIVE: OK sends exactly ONE DELETE /api/videos/:id (no body), then dism
     assert.deepStrictEqual(h.dismissals().map((d) => JSON.parse(d.body)), [{ id: 41 }], 'the deleted video\'s notification is dismissed');
     assert.strictEqual(h.calls.filter((x) => x.url === '/api/notifications/read').length, 0, 'deleting never marks read or navigates');
     assert.ok(h.row(42) && h.row(43) && h.row(44), 'only that row left');
-  } finally { await h.teardown(); }
-});
-
-test('POSITIVE: the swipe\'s Delete then OK sends exactly one DELETE for THAT row', async () => {
-  const h = await mountBell();
-  try {
-    await h.open();
-    await h.swipe(42, 120);
-    h.tap(h.swipeAction(42, 'delete'));
-    const c = await h.waitConfirm();
-    h.click(c.ok);
-    await until(() => h.deletes().length === 1, 'the DELETE');
-    await wait(40);
-    assert.deepStrictEqual(h.deletes().map((d) => d.url), ['/api/videos/' + encodeURIComponent('Vídeo-Two')]);
   } finally { await h.teardown(); }
 });
 
