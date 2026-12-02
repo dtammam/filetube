@@ -3,7 +3,7 @@ plan: offline-view
 harness: v2 · full (moves the bridge trust boundary)
 branch: plan/offline-view
 anchor: spec
-status: Approved
+status: Draft (design ruled by Dean 2026-12-02; spike next)
 next: the spike (step 0), then phase 1
 design: Rulings approved by Dean 2026-12-02 (AskUserQuestion): see Dean's rulings
 gate: pending
