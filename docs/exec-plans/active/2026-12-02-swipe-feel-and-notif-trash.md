@@ -3,10 +3,11 @@ plan: swipe-feel-and-notif-trash
 harness: v2 · full (a destructive surface: a full swipe moves a file to Trash)
 branch: feat/swipe-full-delete
 anchor: outcome
-status: Building
-next: Sonnet builder, then the full gate (adversary + qa + security-brief)
+status: Gate APPROVED r4 @ce43e9f6, PR open, not merged
+next: Dean merges and releases v1.411.0, then the device checks (docs/DEVICE-CHECKS.md)
 design: Dean's ask 2026-12-02 (below); defaults taken from v1.403.0's approved rulings
 builder: Sonnet
+gate: APPROVED r4 @ce43e9f6 by adversary, qa and security-brief (full)
 ---
 
 # Swipe that follows through, and a full swipe on a notification moves it to Trash
@@ -121,3 +122,6 @@ Gate: CHANGES r2 @77e28094 - qa (lint 0 errors/6 warnings; lint:ui OK; lint:over
 Gate: APPROVED r3 @2854cf7b - security-brief (none; delta is a toast stale-action guard, a pointer-events CSS rule and a test-only probe: no new request, sink or host message in product code; probe diagnostics print only console text, request URLs, status codes and 200 chars of page text from its own local test server, no headers, cookies or secrets)
 Gate: APPROVED r3 @2854cf7b - adversary (unit 10656: 10651 pass, 4 fail (known main failures), 1 skip; lint 0 err/6 warn; lint:ui OK; geometry fast 14/14; probe both 3 runs: 205/0, 205/0, 205/0 (webkit chip back to All after 2, 2, 1016 ms); S2 fixed: R4 tapped at 100 ms sends no restore, at 450 ms restores B; M33 (drop the entry.done return) and M34 (drop the pointer-events rule) each killed; no other code renders .ui-toast, and the guard only refuses a dismissed toast or an unpainted one; S4 the rewritten 'next neighbour has left' test no longer has the neighbour leave AFTER the trash (place.after is empty), but the old one did not bind cardReturnSlot's skip of a gone neighbour either (a mutant taking after[0] unfiltered passes both old and new), so nothing is lost; to bind it, 5 cards, m4 leaves by the menu after m3's swipe trash, Undo m3, expect m1,m2,m3,m5)
 Gate: CHANGES r3 @2854cf7b - qa (lint 0 errors/6 warnings; lint:ui OK; lint:overlay clean; test:unit 10656 tests, 10651 pass, 4 fail (the same 3 NFC/NFD + 1 mapfile), 1 skipped; geometry:fast 14 ok/0 FAIL; probe both 5 of 5 runs ALL PASS 205/0; W3 CONFIRMED a probe race, reproduced on base ad26497e (both: 193 passed/1 failed with chip=audio on the server at close), fix bound; toast fix bound (2 mutants red); W4 NEW test/unit/modern-swipe-view.test.js:253 the rewritten "next neighbour has left" test no longer binds cardReturnSlot skipping a gone neighbour: mutant that takes after[0] unconditionally (main.js:809) passes all tests, the r2 version of the test failed it; add a direct cardReturnSlot unit test)
+Gate: APPROVED r4 @ce43e9f6 - security-brief (none; delta from 2854cf7b is the plan doc and test/unit/modern-swipe-view.test.js only: no product, server or probe file changed)
+Gate: APPROVED r4 @ce43e9f6 - adversary (test-only delta: the diff is the plan and modern-swipe-view.test.js, nothing under public, lib or scripts; unit 10657: 10652 pass, 4 fail (known main failures), 1 skip, the r3 counts plus the one added test; cardReturnSlot mutants: later neighbour unfiltered killed, earlier neighbour unfiltered killed, earlier-before-later order killed, so r3 S4 is closed; S5 dropping String() on 'present' survives because the 'ids compare as strings' case loads only string ids; add a case with numeric present ids, e.g. cardReturnSlot(['4'], [], [4]) expecting { before: '4' })
+Gate: APPROVED r4 @ce43e9f6 - qa (W4 fixed as prescribed: direct cardReturnSlot test, 7 cases correct against the function; after[0] mutant and before[0] mutant each fail it (1 fail), a swapped before/after mutant fails 5; lint 0 errors/6 warnings; test:unit 10657 tests, 10652 pass, 4 fail (the same 3 NFC/NFD + 1 mapfile), 1 skipped; probe and geometry not rerun, no product or probe change since r3 where both 5 of 5 / 14 ok)
