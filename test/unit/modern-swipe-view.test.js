@@ -250,7 +250,7 @@ test('S1: Undo with its neighbours gone lands by the nearest one still loaded, a
   } finally { c.done(); }
 });
 
-test('S1: Undo when the next neighbour has left lands before the next one still loaded (cardReturnSlot)', async () => {
+test('S1: Undo when the next neighbour was already gone at trash time: the card lands after its nearest earlier neighbour (view path; the slot rule itself is bound directly below)', async () => {
   const b = await boot();
   try {
     b.fullSwipe('m4');  // the later neighbour leaves first...
@@ -924,4 +924,17 @@ test('gate r1 W1: a full swipe on a card whose item cannot be read does not stra
     assert.strictEqual(wr.style.getPropertyValue('--swipe-x'), '0px');
     assert.deepStrictEqual(b.writes(), [], 'nothing was sent');
   } finally { b.done(); }
+});
+
+// Gate r3 W4: the slot rule bound DIRECTLY (the view test above only reaches the path where the later card was gone at trash
+// time). `after` / `before` are the neighbours saved at the swipe, nearest first; `present` is what is loaded now.
+test('cardReturnSlot: before the first LATER neighbour still loaded, skipping gone ones; else after the nearest EARLIER one still loaded, skipping gone ones; else alone', () => {
+  const { cardReturnSlot } = require('../../public/js/main.js');
+  assert.deepStrictEqual(cardReturnSlot(['m4', 'm5'], ['m2', 'm1'], ['m1', 'm2', 'm3', 'm5']), { before: 'm5' }, 'the nearest later neighbour left: the next one still loaded');
+  assert.deepStrictEqual(cardReturnSlot(['m4', 'm5'], ['m2', 'm1'], ['m1', 'm2', 'm3', 'm4', 'm5']), { before: 'm4' }, 'the nearest later one is loaded: it wins');
+  assert.deepStrictEqual(cardReturnSlot(['m4'], ['m2', 'm1'], ['m1', 'm2']), { after: 'm2' }, 'no later neighbour: after the nearest earlier one');
+  assert.deepStrictEqual(cardReturnSlot(['m4'], ['m2', 'm1'], ['m1']), { after: 'm1' }, 'a gone earlier neighbour is skipped: the next earlier one');
+  assert.deepStrictEqual(cardReturnSlot([], [], ['m1', 'm2']), {}, 'no neighbours at all: alone');
+  assert.deepStrictEqual(cardReturnSlot(['m4'], ['m2'], ['m9']), {}, 'every saved neighbour gone: alone');
+  assert.deepStrictEqual(cardReturnSlot([4, 5], [2], ['4']), { before: '4' }, 'ids compare as strings');
 });
