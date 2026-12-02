@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-/* global document, window, requestAnimationFrame, cancelAnimationFrame, PointerEvent, getComputedStyle */
+/* global document, window, requestAnimationFrame, cancelAnimationFrame, PointerEvent, getComputedStyle, DOMMatrix */
 // v1.403.0 swipe to Trash on Modern home (plan 2026-11-05-modern-swipe-trash): the real-browser proof of the plan's W3.
 // It boots the real server on a scratch library (real files, real ids, a podcast episode), opens Modern home and drives
 // the swipe the way a finger or a mouse does, checking the SERVER's record after every destructive step:
@@ -93,8 +93,21 @@ async function open(env, engine, size, opts = {}) {
       await route.fulfill({ response: res, body: (await res.text()) + '\n;window.FTInteraction.swipeRow = undefined;' });
     });
   }
+  // Failure-only diagnostics (gate r2 W3): what the page said and asked for when the grid never showed.
+  const consoleLines = [];
+  const failed = [];
+  const answers = [];
+  page.on('console', (m) => { if (consoleLines.length < 30) consoleLines.push(`${m.type()}: ${m.text().slice(0, 200)}`); });
+  page.on('requestfailed', (q) => failed.push(`${q.method()} ${q.url()} ${q.failure() && q.failure().errorText}`));
+  page.on('response', (x) => { if (/\/api\//.test(x.url()) && answers.length < 40) answers.push(`${x.status()} ${x.request().method()} ${x.url().replace(env.base, '')}`); });
   await page.goto(env.base + '/');
-  await page.waitForFunction(() => document.querySelectorAll('#video-grid .video-card[data-id]').length > 0, null, { timeout: 30000 });
+  try {
+    await page.waitForFunction(() => document.querySelectorAll('#video-grid .video-card[data-id]').length > 0, null, { timeout: 30000 });
+  } catch (err) {
+    const state = await page.evaluate(() => { const g = document.getElementById('video-grid'); return { url: window.location.href, grid: g ? { children: g.children.length, html: g.innerHTML.slice(0, 300), hidden: g.hidden } : null, skeletons: document.querySelectorAll('.skeleton-card, .skeleton-shimmer').length, body: document.body.innerText.slice(0, 200) }; }).catch((e) => ({ evalFailed: String(e) }));
+    console.log('OPEN TIMEOUT diagnostics ' + JSON.stringify({ engine, reducedMotion: opts.reducedMotion || 'no-preference', errors, console: consoleLines, failed, answers, state }));
+    throw err;
+  }
   const cdp = engine === 'chromium' ? await ctx.newCDPSession(page) : null;
   return { browser, ctx, page, cdp, errors, engine, size };
 }
@@ -553,6 +566,30 @@ async function runWidths(env, engine) {
     const f = fullDist(m);
     const p = 100 * f / m.rowW;
     report(f < m.rowW && p <= (width <= 480 ? 75 : 85) /* the smallest phone: 200 px of a 288 px card (69%), 72.5% under desktop WebKit's 12 px classic scrollbar; 390 is held to the plan's 65% in runSize */ && f - m.actionsW >= MARGIN, `${engine} width ${width}: card ${m.rowW.toFixed(0)} px, actions ${m.actionsW} px, full swipe at ${f.toFixed(0)} px (${p.toFixed(1)}%), buttons ${JSON.stringify(m.btnW)}`);
+    // v1.411.0 (gate r1 QA S3): the revealed buttons MID-DRAG with a real held mouse, before and after the full-swipe
+    // point: one height and one top for every button (a button never deforms), and no reflow at the crossing
+    // (the fold is opacity and transform only, so every button keeps its box).
+    if ([320, 390, 430, 820].includes(width)) {
+      const card = await cardAt(r, 2);
+      const p0 = leftPath(card, 0);
+      const read = () => r.page.evaluate((i) => {
+        const w = document.querySelectorAll('#video-grid .video-card[data-id]')[i].parentNode;
+        return { committing: w.classList.contains('is-committing'), boxes: Array.from(w.querySelectorAll('.ui-swipe__action')).map((b) => { const q = b.getBoundingClientRect(); return { w: Math.round(q.width), h: Math.round(q.height), t: Math.round(q.top) }; }) };
+      }, 2);
+      await r.page.mouse.move(p0.x0, p0.y0);
+      await r.page.mouse.down();
+      await r.page.mouse.move(p0.x0 - (m.actionsW + 16), p0.y0, { steps: 8 });
+      const a = await read();
+      await r.page.mouse.move(p0.x0 - (f + 12), p0.y0, { steps: 8 });
+      const b = await read();
+      await r.page.mouse.move(p0.x0 - 20, p0.y0, { steps: 8 });   // back short of the buttons: the release closes, nothing is trashed
+      await r.page.mouse.up();
+      // widths follow the finger (the buttons share the gap), so they are not compared across the two points; what must hold at
+      // the crossing is that nothing collapses or moves: the same buttons, one shared width in each row of them, the same tops and heights.
+      const noReflow = a.boxes.length === b.boxes.length && a.boxes.every((x, i) => x.h === b.boxes[i].h && x.t === b.boxes[i].t && b.boxes[i].w >= x.w - 1)
+        && new Set(a.boxes.map((x) => x.w)).size === 1 && new Set(b.boxes.map((x) => x.w)).size === 1;
+      report(!a.committing && b.committing && a.boxes.every((x) => x.w > 0 && x.h > 0) && noReflow, `${engine} width ${width} mid-drag: before the point ${JSON.stringify(a.boxes)}, past it (is-committing ${b.committing}) ${JSON.stringify(b.boxes)}`);
+    }
     await r.browser.close();
   }
 }
@@ -571,8 +608,8 @@ async function runEdges(env, engine) {
     await swipeLeft(r, c, fullDist(m) + 8);
     const t = await waitToast(r, /read-only/);
     await sleep(400);
-    const st = await r.page.evaluate((id) => { const x = Array.from(document.querySelectorAll('#video-grid .video-card[data-id]')).find((n) => n.getAttribute('data-id') === id); const w = x.parentNode; return { cls: w.className, shown: w.getBoundingClientRect().height > 0 }; }, c.id);
-    report(/read-only/.test(t) && st.shown && !/is-leaving|is-gone/.test(st.cls) && (await gridOrder(r)).join() === order0.join() && serverIds(env).size === before.size, `${tag} a refused Trash (409): toast "${t}", the card is back and visible (${st.cls})`);
+    const st = await r.page.evaluate((id) => { const x = Array.from(document.querySelectorAll('#video-grid .video-card[data-id]')).find((n) => n.getAttribute('data-id') === id); const w = x.parentNode; return { cls: w.className, shown: w.getBoundingClientRect().height > 0, committed: w.classList.contains('is-committed'), swipeX: w.style.getPropertyValue('--swipe-x'), tx: new DOMMatrix(getComputedStyle(x).transform).m41 }; }, c.id);
+    report(/read-only/.test(t) && st.shown && !st.committed && st.swipeX === '0px' && Math.abs(st.tx) < 1 && !/is-leaving|is-gone/.test(st.cls) && (await gridOrder(r)).join() === order0.join() && serverIds(env).size === before.size, `${tag} a refused Trash (409): toast "${t}", the card is back, visible and not slid off (${st.cls}, --swipe-x ${st.swipeX}, translate ${st.tx})`);
     await r.page.unroute('**/api/videos/*');
     // a failed restore says so and points at Settings > Trash
     const c2 = await cardAt(r, 4);
@@ -642,6 +679,15 @@ async function runEdges(env, engine) {
     report(/Restored/.test(t) && !inAudio && serverIds(env).has(c3.id), `${tag} Undo after a chip change: the file is back (server ${serverIds(env).has(c3.id)}), the video card stayed out of Audio (${!inAudio}), toast "${t}"`);
     void sortBefore;
     await r.page.evaluate(() => { try { localStorage.setItem('filetube_modern_chip', 'all'); } catch (_) { /* scratch */ } });
+    // The chip is a SYNCED preference (public/js/prefs-sync.js): the Audio click above reached the server, and the reset to 'all'
+    // goes out on a 1 s debounce. Closing the browser inside that second dropped it, and the NEXT edge's fresh page then read
+    // chip=audio from the server, showed "No audio here yet." and never drew a card (gate r2 W3, caught in webkit as an
+    // open() timeout with `GET /api/home?...filter=audio` in its request log). Wait until the server holds 'all'.
+    const chipOnServer = async () => { const b = await (await r.ctx.request.get(env.base + '/api/prefs')).json(); const v = b && b.prefs && b.prefs.filetube_modern_chip; return v && typeof v === 'object' ? v.value : v; };
+    const t0 = Date.now();
+    let chip = await chipOnServer();
+    for (let k = 0; chip !== 'all' && k < 40; k++) { await sleep(250); chip = await chipOnServer(); }
+    report(chip === 'all', `${tag} the chip preference is back to All on the server before the next edge (${chip}, ${Date.now() - t0} ms after the reset)`);
     await r.browser.close();
   }
   {

@@ -13,8 +13,18 @@
 // controller) that removes every listener it added and clears its timers.
 //
 // Inline style: this file never sets a visual style inline. The only property it
-// writes is ONE CSS custom property, which ui.css consumes:
-//   --swipe-x   on div.ui-swipe: the row content's horizontal offset in px (<= 0)
+// writes is a CSS custom property (two, below), which ui.css consumes:
+//   --swipe-x     on div.ui-swipe: the row content's horizontal offset in px (<= 0)
+//   --swipe-gap   on div.ui-swipe (v1.411.0): the width in px of the revealed gap, which the action
+//                 area fills while a drag runs (never below the buttons' own width), so the buttons
+//                 grow with the finger. Absent at rest closed; ui.css reads it.
+//   --swipe-settle  on div.ui-swipe (v1.411.0): the scale (>= 1) the button area starts a settle from when a
+//                 release leaves the stretched gap for the buttons' own width; ui.css eases it back to 1
+//   --flip-x / --flip-y  on an element flipReflow moved (v1.411.0): where it WAS, relative to where it is now
+// State classes it toggles on div.ui-swipe: is-open, is-dragging, is-committing (a drag past the
+// full-swipe point: the full-swipe action fills the gap, the others fade) and is-committed (a
+// full swipe was released: the content has slid off the left edge, waiting for the caller) and, for one
+// frame at a release, is-settling. flipReflow stamps ui-flip / ui-flip--run on the siblings it eases.
 //
 // Rules the long-press keeps (D6; each is test-bound in
 // test/unit/interaction-policy.test.js):
@@ -52,6 +62,18 @@
 //   - `opts.enabled` (optional, read when a press starts, at the lock and at release):
 //     false = this surface takes no swipe right now (select mode, a menu is up). A
 //     drag already running when it turns false snaps back and fires nothing.
+//   - THE CONTRACT: a full-swipe `onSelect` MUST end in the row's removal (the caller takes it out of the
+//     page, which destroys this controller) or in `sel.restore()` (also ctrl.restore()), on EVERY path:
+//     a refusal, a failed request, an early return, a busy row, a vanished item. A committed row takes no
+//     press and has pointer-events none, so a path that does neither strands it slid off the screen.
+//   - A committed full swipe (v1.411.0) slides the content off the left edge instead of snapping
+//     closed first. The caller's onSelect gets `restore()` (also ctrl.restore()) to bring the row
+//     back if the action fails; until then the row takes no new press. The commit cue (is-committing)
+//     and the host's haptic tick follow the SAME test as the release (wouldCommit), so the cue never
+//     shows for a release that would not fire, and the tick fires once per crossing, only when the
+//     host announces `haptics` (a browser: nothing).
+//   - A short release also reads the flick: a fast leftward flick parks the row open, a fast
+//     rightward one closes it, whatever the distance (never a full swipe: that stays distance-only).
 //   - Apart from the full swipe, every action (danger included) runs ONLY from a click on its revealed
 //     button while the row is open and not mid-drag. A pointer click must also
 //     have STARTED on that same button (its pointerdown, while open, still within
@@ -73,6 +95,11 @@
   var TAP_TOLERANCE_PX = 8;
   var FULL_SWIPE_THRESHOLD = 0.6;
   var DANGER_FULL_SWIPE_MARGIN_PX = 24;
+  // A flick: this fast (px per ms) over the last FLICK_WINDOW_MS of a drag, measured across at least
+  // FLICK_MIN_SPAN_MS so a burst of events with no time between them is never read as one.
+  var FLICK_VELOCITY = 0.5;
+  var FLICK_WINDOW_MS = 100;
+  var FLICK_MIN_SPAN_MS = 16;
   // How long a pending "swallow the next click" stays armed after release. The
   // click a release produces is dispatched in the same task as the pointerup
   // (touch-action: manipulation removes the iOS delay); the window only bounds a
@@ -374,7 +401,7 @@
     var origClass = rowEl.getAttribute('class');
 
     var wrap = doc.createElement('div');
-    wrap.className = 'ui-swipe';
+    wrap.className = 'ui-swipe' + (fullAction ? ' ui-swipe--full-' + fullAction.kind : '');   // the colour the commit cue washes in
     var actionsEl = doc.createElement('div');
     actionsEl.className = 'ui-swipe__actions';
     var buttons = actions.map(function (a) {
@@ -382,6 +409,7 @@
       b.type = 'button';
       b.className = 'ui-swipe__action ui-swipe__action--' + a.kind;
       b.setAttribute('data-action', a.id);
+      if (a === fullAction) b.className += ' ui-swipe__action--full';
       paintButton(b, a);
       actionsEl.appendChild(b);
       return b;
@@ -399,22 +427,64 @@
     var armed = null;         // { button, id, x, y } - a press that began on an action button
     var cancelSwallow = null;
     var destroyed = false;
+    var committed = false;    // a full swipe was released: the content is off the left edge, awaiting the caller
+    var committing = false;   // the drag is past the full-swipe point right now (the cue)
     var ctrl;
+    var clock = typeof opts.now === 'function' ? opts.now : function () { return Date.now(); };
 
     function setOffset(px) { wrap.style.setProperty('--swipe-x', px + 'px'); }
+    function setGap(px) { wrap.style.setProperty('--swipe-gap', px + 'px'); }
+    function clearGap() { wrap.style.removeProperty('--swipe-gap'); }
+    // The buttons' own width: --swipe-gap stretches the area, so it is lifted for the read.
+    function naturalActionsWidth() {
+      var had = wrap.style.getPropertyValue('--swipe-gap');
+      if (had) wrap.style.removeProperty('--swipe-gap');
+      var w = measure.actionsWidth();
+      if (had) wrap.style.setProperty('--swipe-gap', had);
+      return w;
+    }
+    function hostTick() {
+      try {
+        var host = win && win.FileTube && win.FileTube.host;
+        if (host && typeof host.has === 'function' && host.has('haptics') && typeof host.post === 'function') host.post('haptics.tick', { style: 'snap' });
+      } catch (_) { /* a haptic is never worth a broken swipe */ }
+    }
+    function setCommitting(on) {
+      if (on === committing) return;
+      committing = on;
+      wrap.classList.toggle('is-committing', on);
+      hostTick();   // once per crossing, in either direction
+    }
     function setUnderlay(shown) {
       if (shown) { actionsEl.removeAttribute('aria-hidden'); actionsEl.removeAttribute('inert'); }
       else { actionsEl.setAttribute('aria-hidden', 'true'); actionsEl.setAttribute('inert', ''); }
     }
+    function clearCommit() {
+      committed = false;
+      committing = false;
+      wrap.classList.remove('is-committing', 'is-committed');
+    }
+    // A release that leaves a stretched gap (dragged past the buttons) for their own width: start the area
+    // scaled to where it was and let ui.css ease it back to 1 with the content (transform only, so the
+    // buttons settle instead of jumping). No-op when nothing was stretched.
+    function settleFrom(gap, natural) {
+      if (!(natural > 0) || !(gap > natural + 1)) return;
+      wrap.style.setProperty('--swipe-settle', String(gap / natural));
+      wrap.classList.add('is-settling');
+      void wrap.offsetWidth;   // the browser sees the scaled start before the class goes
+      wrap.classList.remove('is-settling');
+    }
     function snapOpen() {
-      var w = measure.actionsWidth();
+      var w = naturalActionsWidth();
       if (!(w > 0)) { snapClosed(); return; }
       var others = rowsOf(doc);
       if (others) others.forEach(function (c) { if (c !== ctrl) c.close(); });
       open = true;
       if (others) others.add(ctrl);
+      clearCommit();
       wrap.classList.add('is-open');
       setOffset(-w);
+      setGap(w);   // the area settles to the buttons' width with the content, rather than jumping
       setUnderlay(true);
       doc.addEventListener('pointerdown', onOutsideDown, true);
     }
@@ -424,9 +494,31 @@
       var s = openRows && openRows.get(doc);
       if (s) s.delete(ctrl);
       wrap.classList.remove('is-open');
+      clearCommit();
       setOffset(0);
+      clearGap();
       setUnderlay(false);
       doc.removeEventListener('pointerdown', onOutsideDown, true);
+    }
+    // A full swipe was released: the content continues off the left edge (never back to 0 first) and
+    // the area behind it is the full-swipe action's colour, filling the whole row.
+    function commitOff(rowW) {
+      open = false;
+      armed = null;
+      var s = openRows && openRows.get(doc);
+      if (s) s.delete(ctrl);
+      doc.removeEventListener('pointerdown', onOutsideDown, true);
+      wrap.classList.remove('is-open', 'is-committing');
+      wrap.classList.add('is-committed');
+      committing = false;
+      committed = true;
+      setOffset(-rowW);
+      setGap(rowW);
+    }
+    // The caller's action failed: the row comes back as it was (closed).
+    function restore() {
+      if (destroyed || !committed) return;
+      snapClosed();
     }
 
     function onTouchMove(e) { if (e.cancelable) e.preventDefault(); }
@@ -458,7 +550,7 @@
       if (wasOpen) snapOpen(); else snapClosed();
     }
     function onDown(e) {
-      if (destroyed) return;
+      if (destroyed || committed) return;
       if (e.isPrimary === false) return;
       // A new PRIMARY press while a drag is held means that drag's release was lost (a
       // mouse let go outside the window, the row left the page under the finger).
@@ -467,7 +559,7 @@
       if (inField(e.target)) return;
       if (!isEnabled()) return;
       drag = { id: e.pointerId, x0: num(e.clientX, 0), y0: num(e.clientY, 0),
-        base: open ? -measure.actionsWidth() : 0, dx: 0, rawDx: 0, rawDy: 0, fromOpen: open, locked: null, captured: false };
+        base: open ? -naturalActionsWidth() : 0, dx: 0, rawDx: 0, rawDy: 0, fromOpen: open, locked: null, captured: false, samples: [] };
       rowEl.addEventListener('pointermove', onMove);
       rowEl.addEventListener('pointerup', onUp);
       rowEl.addEventListener('pointercancel', onCancel);
@@ -485,6 +577,7 @@
         if (Math.abs(dy) >= Math.abs(dx) || (!open && dx > 0) || !isEnabled()) { endDrag(); return; }
         drag.locked = 'h';
         actions.forEach(function (a, i) { paintButton(buttons[i], a); });
+        drag.actionsW = naturalActionsWidth();   // read once: the area stretches with the finger from here
         dragging = true;
         wrap.classList.add('is-dragging');
         rowEl.addEventListener('touchmove', onTouchMove, { passive: false });
@@ -500,6 +593,32 @@
       if (rowW > 0 && x < -rowW) x = -rowW;
       drag.dx = x;
       setOffset(x);
+      var at = clock();
+      drag.samples.push({ t: at, x: x });
+      while (drag.samples.length > 2 && at - drag.samples[1].t > FLICK_WINDOW_MS) drag.samples.shift();
+      var actionsW = drag.actionsW;
+      setGap(Math.max(-x, actionsW));
+      setCommitting(wouldCommit(-x, rowW, actionsW, drag));
+    }
+    // THE one test of "this drag would run the full swipe if released here", shared by the cue, the
+    // haptic and the release. A full swipe must pass the threshold AND the revealed actions; a
+    // danger one also has the three further conditions of the safety block at the top of this file.
+    function wouldCommit(dist, rowW, actionsW, d) {
+      if (!fullAction || !(rowW > 0) || !(dist > 0)) return false;
+      var danger = fullAction.kind === 'danger';
+      var fullAt = Math.max(threshold * rowW, danger ? actionsW + DANGER_FULL_SWIPE_MARGIN_PX : actionsW);
+      var dangerOk = !danger || (!d.fromOpen && Math.abs(d.rawDx) > Math.abs(d.rawDy));
+      return dangerOk && dist >= fullAt;
+    }
+    // Px per ms over the last FLICK_WINDOW_MS of the drag; 0 when the drag has no usable span.
+    function flickVelocity(d) {
+      var n = d.samples.length;
+      if (n < 2) return 0;
+      var last = d.samples[n - 1];
+      var first = d.samples[0];
+      for (var i = n - 2; i >= 0; i--) { if (last.t - d.samples[i].t <= FLICK_WINDOW_MS) first = d.samples[i]; else break; }
+      var span = last.t - first.t;
+      return span >= FLICK_MIN_SPAN_MS ? (last.x - first.x) / span : 0;
     }
     function armClickSwallow() {
       if (cancelSwallow) cancelSwallow();
@@ -522,20 +641,21 @@
       armClickSwallow();                   // the click ending a drag activates nothing
       if (!isEnabled()) { if (open) snapOpen(); else snapClosed(); return; }
       var dist = -d.dx;
-      var actionsW = measure.actionsWidth();
+      var actionsW = naturalActionsWidth();
       var rowW = measure.rowWidth();
-      // A full swipe must pass the threshold AND the revealed actions. A danger one has
-      // the three further conditions of the safety block at the top of this file.
-      var danger = !!fullAction && fullAction.kind === 'danger';
-      var fullAt = Math.max(threshold * rowW, danger ? actionsW + DANGER_FULL_SWIPE_MARGIN_PX : actionsW);
-      var dangerOk = !danger || (!d.fromOpen && Math.abs(d.rawDx) > Math.abs(d.rawDy));
-      if (fullAction && dangerOk && rowW > 0 && dist >= fullAt && dist > 0) {
-        snapClosed();
-        fullAction.onSelect({ id: fullAction.id, row: rowEl, via: 'full-swipe' });
+      if (wouldCommit(dist, rowW, actionsW, d)) {
+        commitOff(rowW);
+        fullAction.onSelect({ id: fullAction.id, row: rowEl, via: 'full-swipe', restore: restore });
         return;
       }
-      if (actionsW > 0 && dist > actionsW / 2) snapOpen();
+      // Short of the point: the old park-or-close decision, then the flick (fast left parks, fast right closes).
+      var v = flickVelocity(d);
+      var park = actionsW > 0 && dist > actionsW / 2;
+      if (v <= -FLICK_VELOCITY && dist > 0) park = actionsW > 0;
+      else if (v >= FLICK_VELOCITY) park = false;
+      if (park) snapOpen();
       else snapClosed();
+      settleFrom(dist, actionsW);
     }
     function onCancel(e) {
       if (!drag || e.pointerId !== drag.id) return;
@@ -596,6 +716,9 @@
       // Ends a running drag without firing and closes the row (the view is leaving or coming back).
       reset: function () { if (drag) endDrag(); snapClosed(); },
       isOpen: function () { return open; },
+      isCommitted: function () { return committed; },
+      // Brings a committed (slid-off) row back, closed: the caller's action was refused.
+      restore: restore,
       destroy: function () {
         if (destroyed) return;
         destroyed = true;
@@ -635,7 +758,59 @@
     return function () { target.removeEventListener('contextmenu', onContext); };
   }
 
+  // FLIP for a list or grid whose item leaves (v1.411.0): `container`'s children are measured, `mutate()` runs
+  // (the removal, a display:none), and every child that moved starts at its old spot and eases to its new one
+  // with a transform, so the list closes up instead of jumping. No height or layout transition (ui-lint bans
+  // them): the item is gone at once and only transforms play. prefers-reduced-motion: the mutation just runs.
+  var FLIP_MS = 280;   // --dur-sheet
+  var flipTimers = typeof WeakMap === 'function' ? new WeakMap() : null;   // container -> the pending cleanup
+  function clearFlip(k) {
+    k.classList.remove('ui-flip', 'ui-flip--run');
+    k.style.removeProperty('--flip-x');
+    k.style.removeProperty('--flip-y');
+  }
+  function flipReflow(container, mutate, opts) {
+    opts = opts || {};
+    var win = winOf(docOf(container, opts), opts);
+    var reduced = false;
+    try { reduced = !!(win && typeof win.matchMedia === 'function' && win.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (_) { /* no media query: animate */ }
+    if (!container || reduced) { mutate(); return; }
+    var cancel = win && typeof win.clearTimeout === 'function' ? win.clearTimeout.bind(win) : clearTimeout;
+    // A run still easing (an earlier removal within FLIP_MS) is ended first: its items are measured at their
+    // real spots, and its timer cannot clear this run's marks.
+    var pending = flipTimers && flipTimers.get(container);
+    if (pending !== undefined && pending !== null) { cancel(pending); flipTimers.delete(container); }
+    Array.prototype.forEach.call(container.children, clearFlip);
+    var kids = Array.prototype.slice.call(container.children);
+    var before = kids.map(function (k) { var r = k.getBoundingClientRect(); return { x: r.left, y: r.top }; });
+    mutate();
+    var moved = [];
+    kids.forEach(function (k, i) {
+      if (k.parentNode !== container) return;
+      var r = k.getBoundingClientRect();
+      if (!r.width && !r.height) return;   // hidden or removed
+      var dx = before[i].x - r.left;
+      var dy = before[i].y - r.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      k.style.setProperty('--flip-x', dx + 'px');
+      k.style.setProperty('--flip-y', dy + 'px');
+      k.classList.add('ui-flip');
+      moved.push(k);
+    });
+    if (!moved.length) return;
+    void container.offsetWidth;   // commit the from-state, then let the transition run
+    moved.forEach(function (k) { k.classList.add('ui-flip--run'); });
+    var setT = win && typeof win.setTimeout === 'function' ? win.setTimeout.bind(win) : setTimeout;
+    var timer = setT(function () {
+      if (flipTimers) flipTimers.delete(container);
+      moved.forEach(clearFlip);
+    }, FLIP_MS + 40);
+    if (flipTimers) flipTimers.set(container, timer);
+  }
+
   var api = {
+    flipReflow: flipReflow,
+    FLIP_MS: FLIP_MS,
     onLongPress: onLongPress,
     suppressContextMenuWhile: suppressContextMenuWhile,
     onContextMenu: onContextMenu,

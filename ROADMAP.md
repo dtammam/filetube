@@ -501,8 +501,7 @@
   a swipe during an in-flight page append can leave one card unshown until a refresh (the append overwrites the offset, as Hide from feed
   always has). (2) **A closing card paints over its left neighbour for ~100 ms** on 3- and 4-up grids (the clip lifts as the row closes).
   (3) **The kebab and bulk Move to Trash still skip one card at the next page** (they never decrement the offset; the swipe does). And the
-  kebab says "Moved to Trash" on a podcast whose file was already gone (the swipe says so honestly). (4) **No commit cue:** nothing shows the
-  drag has passed the full-swipe point; ask Dean after a week of use. (5) **Instruments:** the phone button width is bound by the probe
+  kebab says "Moved to Trash" on a podcast whose file was already gone (the swipe says so honestly). (4) **No commit cue:** ADDRESSED in v1.411.0 (the action fills the gap past the full-swipe point, with a host tick). (5) **Instruments:** the phone button width is bound by the probe
   only, not the suite; on WebKit's synthetic rows the probe's "cards mid-drag" sample runs after the release, so only real touch and mouse
   bind it (the unit tests bind the guard); the 4-pixel spots an r1 seat saw once on era 2014 light at 1440 stayed unexplained (the
   controls showed logo and nav noise, not these spots; seen once); the delete-caller lock counts call text, so an alias or a raw fetch would pass it, and its
@@ -1006,6 +1005,26 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 - [x] **yt-dlp prune/mount-loss deep redesign** (#10) — ✅ PARTIALLY CLOSED v1.33.0: Dean's Option C shipped globally (`detectVanishedRoots` — empty-but-present mountpoint = unmount signature, protect don't reap; escape hatch = remove the folder from Settings). Cases 2–3 (changed download-dir orphaning, disabled+transient unmount) remain in the tracker. — treat "a root's entire content vanished at once" as an unmount signature globally so an empty-but-present mountpoint can't reap library entries/watch-progress.
 
 ## Shipped
+
+### v1.411.0 - Swipes follow through, and a full swipe on a notification moves it to Trash (2026-12-02)
+
+- Dean (2026-12-02): swiping a notification or a Home card "stops like halfway through ... very janky"; he wanted it to go all the way
+  through like iOS Mail or Outlook, show the action as you pull, and "a full swipe as like a delete" on notifications.
+- `swipeRow` (the one helper for notifications and Modern home cards): the buttons share the revealed gap and widen with the finger
+  (`--swipe-gap`); past the full-swipe point the full action fills the gap and the others fold away (`is-committing`), and the iOS app's
+  `haptics.tick` `snap` fires once per crossing (no-op without the host). A full-swipe release slides the row off the left edge
+  (`is-committed`) and hands the caller `restore()` for a refusal: Home's `slideCardAway` / `bringBack` and the notifications panel both use it.
+  A short release keeps the old park-or-close rule and adds a flick (fast left parks open, fast right closes). Every v1.403.0 guard stays.
+- Notifications: a media or podcast row's full swipe AND its revealed Delete move the file to Trash with no confirm and an Undo toast (the
+  restore route the delete named: media trashId, or the episode route); the notification stays dismissed. The row menu's Delete still asks. An
+  engine row's full swipe still only dismisses. A failed trash brings the row back with today's error toast.
+- Round 2 (Dean: a snap is not acceptable): the fold is transform and opacity only (the other buttons fade; the full action's colour washes
+  across the gap from its edge), so nothing reflows at the crossing, including Home's two-by-two cards at 481 to 1199 px. A release that
+  leaves the stretched gap settles by a scale transform, not a jump. A removed notification row, and a card leaving Home, close up with FLIP
+  (`flipReflow`: the items after it start at their old spot and ease to the new one); reduced motion plays none of it.
+- Disclosed: the settle scales the button labels for the ~280 ms it runs; layout, the haptic and real iOS touch are not verified here (no
+  Playwright, no device).
+  Plan and evidence: docs/exec-plans/active/2026-12-02-swipe-feel-and-notif-trash.md; device checks: docs/DEVICE-CHECKS.md "Swipes that follow through (v1.411.0)".
 
 ### v1.410.0 - Remove from start: drop the text every song name shares (2026-11-25)
 

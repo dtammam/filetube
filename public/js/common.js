@@ -4631,8 +4631,14 @@ function injectNotificationBellIfEnabled() {
         const idx = rows.indexOf(row);
         const next = rows[idx + 1] || rows[idx - 1] || null;
         const h = rowHandles.find((x) => x.row === row);
-        if (h) { rowHandles = rowHandles.filter((x) => x !== h); dropHandle(h); }
-        row.remove();
+        // v1.411.0: the rows below ease up into the gap (FLIP, transforms only) instead of jumping
+        const removeIt = () => {
+          if (h) { rowHandles = rowHandles.filter((x) => x !== h); dropHandle(h); }
+          row.remove();
+        };
+        const FIx = typeof window !== 'undefined' ? window.FTInteraction : null;
+        if (FIx && typeof FIx.flipReflow === 'function') FIx.flipReflow(list, removeIt, { win: window, doc: document });
+        else removeIt();
         const nextFocus = (next && next.querySelector('.notif-more')) || bellBtn;
         if (nextFocus && (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected)) nextFocus.focus();
         if (!list.querySelector('.ui-row[data-notif-id]')) renderEmpty();
@@ -4645,9 +4651,13 @@ function injectNotificationBellIfEnabled() {
       // window.showToast, not the bare binding (the watch.js share pattern): present in the
       // browser, absent under the jsdom harness so a failure-path toast's auto-dismiss timer
       // never outlives a test's document.
-      const showToastSafe = (msg) => {
-        if (typeof window !== 'undefined' && typeof window.showToast === 'function') window.showToast(msg);
+      const showToastSafe = (msg, action) => {
+        if (typeof window !== 'undefined' && typeof window.showToast === 'function') return window.showToast(msg, action);
+        return null;
       };
+      // The newest swipe-trash toast: only it offers Undo (the toast names no title, so an older Undo left on
+      // screen beside a newer trash would restore a different item than the one just removed).
+      let swipeUndoToast = null;
 
       // Rows with a request in flight (a dismiss or a delete): every other path on that row
       // is a no-op until it settles.
@@ -4655,8 +4665,11 @@ function injectNotificationBellIfEnabled() {
 
       // DISMISS - not destructive (D4.8): no confirm. NON-OPTIMISTIC (v1.54 law): the row
       // leaves only on a confirmed 2xx; a failure keeps it and allows a retry.
-      const dismissRow = (m, row) => {
-        if (busyRows.has(row) || !row.isConnected) return;
+      // `sel` is the swipe's selection, when the swipe called it: a FULL swipe has slid the row off the left edge
+      // and the contract (interaction.js header) is that every path ends in a removal or sel.restore().
+      const dismissRow = (m, row, sel) => {
+        const restore = sel && typeof sel.restore === 'function' ? sel.restore : null;
+        if (busyRows.has(row) || !row.isConnected) { if (restore) restore(); return; }
         busyRows.add(row);
         fetch('/api/notifications/dismiss', {
           method: 'POST',
@@ -4669,18 +4682,87 @@ function injectNotificationBellIfEnabled() {
           })
           .catch(() => {
             busyRows.delete(row);
+            if (restore) restore();
             showToastSafe('Could not dismiss the notification.');
           });
       };
 
-      // DELETE FILE - DESTRUCTIVE (D8.3, full gate). Every path (the menu item, the swipe's
-      // Delete button) lands here, and NOTHING reaches the delete request unless ui.confirm
-      // resolved exactly `true`: Cancel, Esc, the scrim, Close, the panel closing (the
-      // signal) and a late tap on a closing dialog all resolve false. One confirm at a time
-      // for the whole panel; a row with a request in flight asks nothing. The request is
-      // the SAME one the v1.161 button sent: DELETE /api/videos/:id (-> Trash, recoverable;
-      // a podcast row: DELETE /api/podcasts/episodes/:id, v1.376.0),
-      // then a best-effort dismiss of the row's notification.
+      // The one trash path behind every Delete (v1.411.0): the confirmed row-menu path and the swipe's
+      // no-question path both land here, so they send the same request and handle the answer the same way.
+      // `fast` (the swipe's full swipe or its revealed Delete button, Dean's ruling 2026-12-02) answers with
+      // a "Moved to Trash" toast carrying Undo, the way Home's swipe does; the menu path keeps today's toast.
+      // v1.376.0 W2: an episode trashes through ITS one route (podcasts Trash, restorable from the show's
+      // episode list); a media row keeps /api/videos. Everything is read from THIS row's own model `m`
+      // (its mediaId and id), never an index. NON-OPTIMISTIC: a failure keeps the row (a full swipe's
+      // slid-off row is brought back through `fast.restore`) and says so as it always did.
+      const trashItem = (m, row, fast) => {
+        busyRows.add(row);
+        const isPodcast = m.kind === 'podcast';
+        fetch((isPodcast ? '/api/podcasts/episodes/' : '/api/videos/') + encodeURIComponent(m.mediaId), { method: 'DELETE' })
+          .then((res) => (res.ok ? res.json().catch(() => ({})) : Promise.reject(new Error(`delete failed: ${res.status}`))))
+          .then((data) => {
+            // The video is gone -> best-effort dismiss its notification server-side so
+            // it does not reappear pointing at a trashed video (a failed dismiss
+            // self-heals on the next manual one - the video is safely in Trash either
+            // way), then drop the row + reconcile the badge.
+            fetch('/api/notifications/dismiss', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: m.id }),
+            }).catch(() => { /* cosmetic - the row is already gone client-side */ });
+            if (fast) {
+              const trashed = isPodcast ? (data && data.status === 'trashed') : !!(data && data.trashId);
+              const clean = isPodcast ? trashed : !!(data && data.trashed === true && !data.fileRemainsOnDisk && !data.deletePending);
+              const message = clean ? 'Moved to Trash' : (isPodcast ? 'The file was already gone.' : deleteResultToast(data));
+              const restoreUrl = !trashed ? null
+                : (isPodcast ? '/api/podcasts/episodes/' + encodeURIComponent(m.mediaId) + '/restore'
+                  : '/api/trash/' + encodeURIComponent(data.trashId) + '/restore');
+              if (swipeUndoToast && typeof swipeUndoToast.dismiss === 'function') swipeUndoToast.dismiss();
+              swipeUndoToast = showToastSafe(message, restoreUrl ? { label: 'Undo', onAction: () => undoTrash(isPodcast, restoreUrl) } : undefined);
+            } else if (isPodcast) showToastSafe('Moved to Trash');
+            else if (typeof deleteResultToast === 'function') showToastSafe(deleteResultToast(data));
+            return removeNotifRowReconcile(row);
+          })
+          .catch(() => {
+            busyRows.delete(row); // non-optimistic: a failure keeps the row for a retry
+            if (fast && typeof fast.restore === 'function') fast.restore();
+            showToastSafe(isPodcast ? 'Could not delete the episode.' : 'Could not delete the video.');
+          });
+      };
+
+      // Undo for a swipe's trash: the restore route the delete's own answer named (a media trashId, or the
+      // episode's id), once. The notification stays dismissed; only the file comes back.
+      const undoTrash = (isPodcast, restoreUrl) => {
+        fetch(restoreUrl, { method: 'POST' })
+          .then((res) => { if (!res.ok) throw new Error(`restore failed: ${res.status}`); })
+          .then(() => showToastSafe('Restored'))
+          .catch(() => showToastSafe(isPodcast
+            ? 'Could not restore it. It is still in Trash: restore it from its show.'
+            : 'Could not restore it. It is still in Trash: see Settings > Trash.'));
+      };
+
+      // The swipe's Delete (a full swipe, or the revealed button): trash THIS row's item with no question.
+      // Trash is restorable (the Undo toast and Settings > Trash), so the confirm of the row MENU's Delete is
+      // skipped here by Dean's ruling. Same guards as the confirmed path: an engine row has no file, one request
+      // per row at a time, and a row that left the page or a panel that closed does nothing (a full swipe's
+      // slid-off row comes back).
+      const trashNow = (m, row, sel) => {
+        const restore = sel && typeof sel.restore === 'function' ? sel.restore : null;
+        if (!notifRowHasItem(m) || busyRows.has(row) || !row.isConnected || !openCtl || openCtl.signal.aborted) {
+          if (restore) restore();   // a refused full swipe never strands the row slid off
+          return;
+        }
+        trashItem(m, row, { restore });
+      };
+
+      // DELETE FILE - DESTRUCTIVE (D8.3, full gate). The row MENU's Delete (this function) is the one path that
+      // asks: NOTHING reaches the delete request from it unless ui.confirm resolved exactly `true` (Cancel, Esc,
+      // the scrim, Close, the panel closing (the signal) and a late tap on a closing dialog all resolve false).
+      // The swipe's paths (trashNow: a full swipe, the revealed Delete button) skip the confirm by Dean's ruling
+      // of 2026-12-02 and answer with an Undo toast instead. One confirm at a time for the whole panel; a row
+      // with a request in flight asks nothing. The request is the SAME one the v1.161 button sent:
+      // DELETE /api/videos/:id (-> Trash, recoverable; a podcast row: DELETE /api/podcasts/episodes/:id,
+      // v1.376.0), then a best-effort dismiss of the row's notification.
       let confirmOpen = false;
       const requestDelete = (m, row) => {
         if (!notifRowHasItem(m)) return; // an engine event has no file
@@ -4692,30 +4774,7 @@ function injectNotificationBellIfEnabled() {
             confirmOpen = false;
             if (ok !== true) return;
             if (signal.aborted || !row.isConnected || busyRows.has(row)) return;
-            busyRows.add(row);
-            // v1.376.0 W2: an episode trashes through ITS one route (podcasts Trash, restorable
-            // from the show's episode list); a media row keeps /api/videos.
-            const isPodcast = m.kind === 'podcast';
-            fetch((isPodcast ? '/api/podcasts/episodes/' : '/api/videos/') + encodeURIComponent(m.mediaId), { method: 'DELETE' })
-              .then((res) => (res.ok ? res.json().catch(() => ({})) : Promise.reject(new Error(`delete failed: ${res.status}`))))
-              .then((data) => {
-                // The video is gone -> best-effort dismiss its notification server-side so
-                // it does not reappear pointing at a trashed video (a failed dismiss
-                // self-heals on the next manual one - the video is safely in Trash either
-                // way), then drop the row + reconcile the badge.
-                fetch('/api/notifications/dismiss', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ id: m.id }),
-                }).catch(() => { /* cosmetic - the row is already gone client-side */ });
-                if (isPodcast) showToastSafe('Moved to Trash');
-                else if (typeof deleteResultToast === 'function') showToastSafe(deleteResultToast(data));
-                return removeNotifRowReconcile(row);
-              })
-              .catch(() => {
-                busyRows.delete(row); // non-optimistic: a failure keeps the row for a retry
-                showToastSafe(isPodcast ? 'Could not delete the episode.' : 'Could not delete the video.');
-              });
+            trashItem(m, row, null);
           });
       };
 
@@ -4845,12 +4904,17 @@ function injectNotificationBellIfEnabled() {
         const FI = typeof window !== 'undefined' ? window.FTInteraction : null;
         if (!FI) return row;
         h.offMenu = FI.onActionMenu(row, () => openRowMenu(m, row, kebab));
-        // Swipe left: Dismiss (neutral) and, on a media or podcast row, Delete (danger). A full swipe
-        // past 60% DISMISSES - swipeRow refuses a danger full-swipe at setup - and the
-        // Delete button only ever opens the confirm (requestDelete).
-        const actions = [{ id: 'dismiss', label: 'Dismiss', kind: 'neutral', onSelect: () => dismissRow(m, row) }];
-        if (notifRowHasItem(m)) actions.push({ id: 'delete', label: 'Delete', kind: 'danger', onSelect: () => requestDelete(m, row) });
-        h.swipe = FI.swipeRow(row, { fullSwipe: 'dismiss', actions });
+        // Swipe left: Dismiss (neutral) and, on a media or podcast row, Delete (danger). On a row with a file
+        // a FULL swipe, and the revealed Delete button, move it to Trash with no question and offer Undo
+        // (v1.411.0, Dean's ruling 2026-12-02; swipeRow takes the danger full swipe only with
+        // dangerFullSwipe: true and its guards). The row MENU's Delete keeps its confirm (requestDelete).
+        // A row with no file (an engine event) has no Delete: its full swipe only dismisses.
+        const hasItem = notifRowHasItem(m);
+        const actions = [{ id: 'dismiss', label: 'Dismiss', kind: 'neutral', onSelect: (sel) => dismissRow(m, row, sel) }];
+        if (hasItem) actions.push({ id: 'delete', label: 'Delete', kind: 'danger', onSelect: (sel) => trashNow(m, row, sel) });
+        h.swipe = FI.swipeRow(row, hasItem
+          ? { fullSwipe: 'delete', dangerFullSwipe: true, actions }
+          : { fullSwipe: 'dismiss', actions });
         return row.parentNode; // the parentless row now sits in its .ui-swipe wrapper
       };
 

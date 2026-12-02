@@ -423,7 +423,7 @@ test('swipeRow: wraps the row in place with the fixed DOM contract', (t) => {
   const log = [];
   mkRow(s, log);
   const wrap = wrapOf(s);
-  assert.equal(wrap.className, 'ui-swipe');
+  assert.equal(wrap.className, 'ui-swipe ui-swipe--full-neutral');
   assert.equal(wrap.previousElementSibling.id, 'before');
   assert.equal(wrap.nextElementSibling.id, 'row2');
   assert.equal(wrap.children.length, 2);
@@ -435,7 +435,7 @@ test('swipeRow: wraps the row in place with the fixed DOM contract', (t) => {
   assert.equal(s.$('row').className, 'n-row ui-swipe__content');
   const bs = [...under.children];
   assert.deepEqual(bs.map((b) => [b.tagName, b.type, b.className, b.dataset.action, b.textContent]), [
-    ['BUTTON', 'button', 'ui-swipe__action ui-swipe__action--neutral', 'dismiss', 'Dismiss'],
+    ['BUTTON', 'button', 'ui-swipe__action ui-swipe__action--neutral ui-swipe__action--full', 'dismiss', 'Dismiss'],
     ['BUTTON', 'button', 'ui-swipe__action ui-swipe__action--danger', 'delete', 'Delete'],
   ]);
 });
@@ -518,6 +518,7 @@ test('swipeRow: a full swipe past the threshold runs ONLY the fullSwipe action',
   drag(s, [390, 380, 150]);   // 240px = 0.6 * 400
   assert.deepEqual(log, [['dismiss', 'full-swipe']]);
   assert.equal(c.isOpen(), false);
+  c.restore();                // a committed row takes no new press until its caller restores it
   s.tick(1000);
   drag(s, [390, 380, 151]);   // 239px: short of the threshold -> just opens
   assert.deepEqual(log, [['dismiss', 'full-swipe']]);
@@ -555,6 +556,7 @@ test('swipeRow D8.3: no drag sequence ever runs the danger action', (t) => {
   drag(s, [395, 5]);
   s.click(del());                 // the release click landing on the underlay
   assert.equal(deletes(), 0, 'fast swipe');
+  c.restore();
   s.tick(1000);
 
   // 2. open, then the drag-ending click lands on the revealed Delete
@@ -717,6 +719,7 @@ test('swipeRow v1.403: with the opt-in a full swipe fires once, and only on rele
   s.pe('pointermove', s.$('title'), { x: 50, y: 100, pointerId: 7 });
   s.pe('pointerup', s.$('title'), { x: 50, y: 100, pointerId: 7 });
   assert.equal(log.length, 1, 'a second firing needs a new gesture');
+  c.restore();
   s.tick(1000);
   drag(s, [390, 380, 100]);
   assert.equal(log.length, 2, 'a new gesture fires again (the CONTROL for the line above)');
@@ -870,6 +873,7 @@ test('swipeRow v1.403: a mouse whose release was lost cannot drag by hovering, a
   s.tick(1000);
   drag(s, [390, 380, 100].map((x) => x), {});
   assert.deepEqual(log, [['delete', 'full-swipe']], 'CONTROL: a touch drag still fires');
+  c.restore();
   s.tick(1000);
   s.pe('pointerdown', s.$('title'), { ...m, x: 390, y: 100, buttons: 1 });
   s.pe('pointermove', s.$('title'), { ...m, x: 100, y: 100, buttons: 1 });
@@ -1049,4 +1053,281 @@ test('swipeRow v1.403 gate W2: revealing every button never doubles as Trash: th
   s.tick(1000);
   drag(s, [290, 280, 290 - 200]);
   assert.deepEqual(log, [['delete', 'full-swipe']], 'at the margin: fires');
+});
+
+// ---- v1.411.0: the swipe that follows through (plan 2026-12-02-swipe-feel-and-notif-trash) ----
+
+function hostWin(posts, has = true) {
+  return { ...WIN, FileTube: { host: { has: (cap) => has && cap === 'haptics', post: (type, body) => posts.push([type, body]) } } };
+}
+const gapOf = (s) => wrapOf(s).style.getPropertyValue('--swipe-gap');
+const committingOf = (s) => wrapOf(s).classList.contains('is-committing');
+
+test('swipeRow v1.411: --swipe-gap follows the finger past the buttons and never goes below their width', (t) => {
+  const s = setup(t);
+  mkDanger(s, []);
+  drag(s, [390, 380, 290], { hold: true });   // 100px: short of the buttons (160)
+  assert.equal(gapOf(s), '160px', 'the area is never narrower than the buttons');
+  s.pe('pointermove', s.$('title'), { x: 190, y: 100, pointerId: 7 });   // 200px
+  assert.equal(gapOf(s), '200px', 'it widens with the finger');
+  assert.equal(offsetOf(s), '-200px');
+});
+
+test('swipeRow v1.411: the commit class toggles at the full-swipe point and back, exactly where the release would fire', (t) => {
+  const s = setup(t);
+  const log = [];
+  mkDanger(s, log);
+  drag(s, [390, 380, 151], { hold: true });   // 239px: one short of 0.6 * 400
+  assert.equal(committingOf(s), false);
+  s.pe('pointermove', s.$('title'), { x: 150, y: 100, pointerId: 7 });   // 240px: the point
+  assert.equal(committingOf(s), true, 'at the point');
+  s.pe('pointermove', s.$('title'), { x: 151, y: 100, pointerId: 7 });
+  assert.equal(committingOf(s), false, 'back across it: the others return');
+  s.pe('pointermove', s.$('title'), { x: 100, y: 100, pointerId: 7 });
+  assert.equal(committingOf(s), true);
+  s.pe('pointerup', s.$('title'), { x: 100, y: 100, pointerId: 7 });
+  assert.deepEqual(log, [['delete', 'full-swipe']], 'the release fires exactly because the cue was on');
+  assert.equal(committingOf(s), false, 'the cue is replaced by the committed state');
+});
+
+test('swipeRow v1.411: no cue where a release would not fire (no full-swipe action, a mostly vertical drag, a row opened first)', (t) => {
+  const s = setup(t);
+  mkRow(s, [], { fullSwipe: null });
+  drag(s, [399, 380, 10], { hold: true });
+  assert.equal(committingOf(s), false, 'no full-swipe action: no cue');
+  s.pe('pointerup', s.$('title'), { x: 10, y: 100, pointerId: 7 });
+
+  t.mock.timers.reset();
+  const s2 = setup(t);
+  const c2 = mkDanger(s2, []);
+  drag(s2, [390, 380, 230]);   // opens (150px, past half the buttons)
+  assert.equal(c2.isOpen(), true);
+  s2.tick(1000);
+  s2.pe('pointerdown', s2.$('title'), { x: 240, y: 100, pointerId: 7 });
+  s2.pe('pointermove', s2.$('title'), { x: 230, y: 100, pointerId: 7 });
+  s2.pe('pointermove', s2.$('title'), { x: 5, y: 100, pointerId: 7 });
+  assert.equal(committingOf(s2), false, 'a danger drag that began on an OPEN row never fires, so it never promises it');
+});
+
+test('swipeRow v1.411: the host haptic tick fires once per crossing, in either direction, and only with the host bridge', (t) => {
+  const s = setup(t);
+  const posts = [];
+  mkDanger(s, [], { win: hostWin(posts) });
+  drag(s, [390, 380, 200], { hold: true });
+  assert.deepEqual(posts, [], 'short of the point: silent');
+  s.pe('pointermove', s.$('title'), { x: 140, y: 100, pointerId: 7 });   // crosses
+  s.pe('pointermove', s.$('title'), { x: 100, y: 100, pointerId: 7 });   // further past it: still one
+  s.pe('pointermove', s.$('title'), { x: 60, y: 100, pointerId: 7 });
+  assert.deepEqual(posts, [['haptics.tick', { style: 'snap' }]], 'one tick for the crossing, none for staying past it');
+  s.pe('pointermove', s.$('title'), { x: 200, y: 100, pointerId: 7 });   // back across
+  assert.equal(posts.length, 2, 'and again when the finger comes back across');
+  s.pe('pointermove', s.$('title'), { x: 100, y: 100, pointerId: 7 });   // across once more
+  assert.equal(posts.length, 3);
+  s.pe('pointerup', s.$('title'), { x: 100, y: 100, pointerId: 7 });
+  assert.equal(posts.length, 3, 'the release adds none');
+});
+
+test('swipeRow v1.411: with no host bridge (a browser, or a host without haptics) the cue shows and nothing is posted or thrown', (t) => {
+  const s = setup(t);
+  const posts = [];
+  mkDanger(s, [], { win: hostWin(posts, false) });          // a host that does not announce haptics
+  drag(s, [390, 380, 100], { hold: true });
+  assert.equal(committingOf(s), true);
+  s.pe('pointerup', s.$('title'), { x: 100, y: 100, pointerId: 7 });
+  assert.deepEqual(posts, []);
+  t.mock.timers.reset();
+  const s2 = setup(t);
+  const c2 = mkDanger(s2, [], { win: WIN });                 // no FileTube at all
+  assert.doesNotThrow(() => drag(s2, [390, 380, 100]));
+  assert.equal(c2.isCommitted(), true);
+});
+
+test('swipeRow v1.411: a committed release slides off the left edge, never back to 0 first; the caller gets restore()', (t) => {
+  const s = setup(t);
+  const seen = [];
+  const log = [];
+  const c = I.swipeRow(s.$('row'), {
+    actions: [{ id: 'dismiss', label: 'D', kind: 'neutral', onSelect() {} },
+      { id: 'delete', label: 'Delete', kind: 'danger', onSelect: (sel) => { seen.push({ offset: offsetOf(s), cls: wrapOf(s).className, via: sel.via, restore: typeof sel.restore }); log.push(sel); } }],
+    fullSwipe: 'delete', dangerFullSwipe: true, measure: MEASURE, win: WIN,
+  });
+  const offsets = [];
+  const el = wrapOf(s);
+  const origSet = el.style.setProperty.bind(el.style);
+  el.style.setProperty = (k, v) => { if (k === '--swipe-x') offsets.push(v); return origSet(k, v); };
+  drag(s, [390, 380, 100]);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].offset, '-400px', 'off the left edge by the row width when onSelect runs');
+  assert.match(seen[0].cls, /is-committed/);
+  assert.equal(seen[0].restore, 'function');
+  assert.ok(!offsets.includes('0px'), 'the offset was never reset to 0: ' + offsets.join(','));
+  assert.equal(c.isCommitted(), true);
+  assert.equal(c.isOpen(), false);
+  // a committed row takes no new press (the caller owns it now)
+  s.tick(1000);
+  drag(s, [390, 380, 300]);
+  assert.equal(offsetOf(s), '-400px');
+  // the caller's failure path brings it back, closed
+  log[0].restore();
+  assert.equal(offsetOf(s), '0px');
+  assert.ok(!wrapOf(s).classList.contains('is-committed'));
+  assert.equal(c.isCommitted(), false);
+  drag(s, [390, 380, 200]);
+  assert.equal(c.isOpen(), true, 'and it swipes again');
+});
+
+test('swipeRow v1.411: destroy() on a committed row unwraps it (the caller removed the item)', (t) => {
+  const s = setup(t);
+  const before = s.$('list').innerHTML;
+  const c = mkDanger(s, []);
+  drag(s, [390, 380, 100]);
+  assert.equal(c.isCommitted(), true);
+  c.destroy();
+  assert.equal(s.$('list').innerHTML, before);
+});
+
+test('swipeRow v1.411: a fast leftward flick parks a short drag open; a fast rightward flick closes a long one; slow drags keep the old rule', (t) => {
+  let now = 0;
+  const flick = (xs, ts) => {
+    t.mock.timers.reset();
+    const s = setup(t);
+    const c = mkDanger(s, [], { now: () => now });
+    now = ts[0];
+    s.pe('pointerdown', s.$('title'), { x: xs[0], y: 100, pointerId: 7 });
+    for (let i = 1; i < xs.length; i++) { now = ts[i]; s.pe('pointermove', s.$('title'), { x: xs[i], y: 100, pointerId: 7 }); }
+    s.pe('pointerup', s.$('title'), { x: xs[xs.length - 1], y: 100, pointerId: 7 });
+    return c.isOpen();
+  };
+  assert.equal(flick([390, 380, 330], [0, 10, 50]), true, 'fast left, 60px (short of half the buttons): parks open');
+  assert.equal(flick([390, 380, 330], [0, 100, 600]), false, 'the same drag, slowly: closes (the old rule)');
+  assert.equal(flick([390, 270, 300], [0, 10, 50]), false, 'fast right from 120px (past half the buttons): closes');
+  assert.equal(flick([390, 270, 300], [0, 100, 600]), true, 'the same drag, slowly: parks (the old rule)');
+  assert.equal(flick([390, 380, 330], [5, 5, 5]), false, 'events with no time between them are never read as a flick');
+});
+
+test('swipeRow v1.411: ui.css - the area follows --swipe-gap; the fold is transform + opacity only (no layout property is changed or eased)', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../public/css/ui.css'), 'utf8');
+  assert.match(css, /width: var\(--swipe-gap, auto\);/);
+  assert.match(css, /\.ui-swipe__actions::before \{[^}]*transform: scaleX\(0\);/);
+  assert.match(css, /\.ui-swipe\.is-committing > \.ui-swipe__actions::before,\s*\.ui-swipe\.is-committed > \.ui-swipe__actions::before \{ transform: scaleX\(1\); \}/);
+  assert.match(css, /\.ui-swipe--full-danger > \.ui-swipe__actions::before \{ background-color: var\(--accent-fill\); \}/);
+  const fold = css.match(/\.ui-swipe\.is-committing \.ui-swipe__action:not\(\.ui-swipe__action--full\),\s*\.ui-swipe\.is-committed \.ui-swipe__action:not\(\.ui-swipe__action--full\) \{([^}]*)\}/);
+  assert.ok(fold, 'the others fade while committing or committed');
+  assert.match(fold[1], /opacity: 0;/);
+  assert.doesNotMatch(fold[1], /width|padding|flex|margin|display/, 'the fold reflows nothing');
+  assert.match(css, /\.ui-swipe\.is-committed \{ pointer-events: none; \}/);
+  assert.match(css, /\.ui-swipe\.is-settling > \.ui-swipe__actions \{ transform: scaleX\(var\(--swipe-settle, 1\)\); transition: none; \}/);
+  assert.match(css, /\.ui-flip\.ui-flip--run \{ transform: none; transition: transform var\(--dur-sheet\)/);
+  const rm = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .ui-swipe__content'));
+  assert.match(rm.slice(0, 600), /\.ui-swipe__actions,\s*\.ui-swipe__action,\s*\.ui-swipe__actions::before,\s*\.ui-flip\.ui-flip--run,[\s\S]*\{ transition: none; \}/);
+  const home = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../public/css/style.css'), 'utf8');
+  assert.doesNotMatch(home, /is-committing[^{]*\{[^}]*display: flex/, 'the two-by-two layout never reflows at the crossing');
+});
+
+test('swipeRow v1.411: a release that leaves a stretched gap settles by transform (is-settling set, then lifted); no stretch, no settle', (t) => {
+  const s = setup(t);
+  mkDanger(s, []);
+  const seen = [];
+  const cl = wrapOf(s).classList;
+  const add = cl.add.bind(cl);
+  const rem = cl.remove.bind(cl);
+  cl.add = (...c) => { if (c.includes('is-settling')) seen.push('+' + wrapOf(s).style.getPropertyValue('--swipe-settle')); return add(...c); };
+  cl.remove = (...c) => { if (c.includes('is-settling')) seen.push('-'); return rem(...c); };
+  drag(s, [390, 380, 190]);   // 200px: past the buttons (160), short of the point: parks open
+  assert.deepEqual(seen, ['+1.25', '-'], 'started scaled to the stretched gap, then released to ease to 1');
+  assert.equal(gapOf(s), '160px', 'the layout is the buttons\' own width');
+  // no stretch (a drag short of the buttons that closes): nothing to settle from
+  const s2 = (t.mock.timers.reset(), setup(t));
+  mkDanger(s2, []);
+  const seen2 = [];
+  const cl2 = wrapOf(s2).classList;
+  const add2 = cl2.add.bind(cl2);
+  cl2.add = (...c) => { if (c.includes('is-settling')) seen2.push('+'); return add2(...c); };
+  drag(s2, [390, 380, 330]);   // 60px: closes
+  assert.deepEqual(seen2, [], 'a drag that never stretched the gap has nothing to settle');
+});
+
+test('flipReflow v1.411: the items after a removed one start at their old spot (a transform) and ease to 0; the marks are cleared after', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const dom = new JSDOM('<!doctype html><body><div id="c"><div id="a"></div><div id="b"></div><div id="d"></div></div></body>');
+  const doc = dom.window.document;
+  const c = doc.getElementById('c');
+  const tops = new Map();
+  const place = () => Array.from(c.children).forEach((k, i) => tops.set(k, i * 64));
+  place();
+  dom.window.Element.prototype.getBoundingClientRect = function () {
+    const top = tops.has(this) ? tops.get(this) : 0;
+    return { left: 0, top, width: 100, height: 64, right: 100, bottom: top + 64 };
+  };
+  const b = doc.getElementById('b');
+  const d = doc.getElementById('d');
+  I.flipReflow(c, () => { doc.getElementById('a').remove(); place(); }, { win: { ...WIN, matchMedia: () => ({ matches: false }) }, doc });
+  assert.equal(b.style.getPropertyValue('--flip-y'), '64px', 'b was 64px lower');
+  assert.equal(d.style.getPropertyValue('--flip-y'), '64px');
+  assert.ok(b.classList.contains('ui-flip') && b.classList.contains('ui-flip--run'));
+  t.mock.timers.tick(I.FLIP_MS + 100);
+  for (const k of [b, d]) {
+    assert.ok(!k.classList.contains('ui-flip') && !k.classList.contains('ui-flip--run'), 'marks cleared');
+    assert.equal(k.style.getPropertyValue('--flip-y'), '');
+  }
+});
+
+test('flipReflow v1.411: reduced motion runs the mutation and plays nothing; an item that did not move is left alone', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const dom = new JSDOM('<!doctype html><body><div id="c"><div id="a"></div><div id="b"></div></div></body>');
+  const doc = dom.window.document;
+  const c = doc.getElementById('c');
+  dom.window.Element.prototype.getBoundingClientRect = function () { return { left: 0, top: 0, width: 100, height: 64 }; };
+  let ran = 0;
+  I.flipReflow(c, () => { ran++; doc.getElementById('a').remove(); }, { win: { ...WIN, matchMedia: (q) => ({ matches: /reduce/.test(q) }) }, doc });
+  assert.equal(ran, 1);
+  assert.ok(!doc.getElementById('b').classList.contains('ui-flip'));
+  const dom2 = new JSDOM('<!doctype html><body><div id="c"><div id="a"></div><div id="b"></div></div></body>');
+  dom2.window.Element.prototype.getBoundingClientRect = function () { return { left: 0, top: 0, width: 100, height: 64 }; };
+  I.flipReflow(dom2.window.document.getElementById('c'), () => { dom2.window.document.getElementById('a').remove(); }, { win: WIN, doc: dom2.window.document });
+  assert.ok(!dom2.window.document.getElementById('b').classList.contains('ui-flip'), 'nothing moved: nothing to ease');
+});
+
+test('swipeRow v1.411 gate r1: restore() on a row that is not committed does nothing (a late restore never closes an open row)', (t) => {
+  const s = setup(t);
+  const c = mkDanger(s, []);
+  drag(s, [390, 380, 230]);   // 160px: parks open
+  assert.equal(c.isOpen(), true);
+  c.restore();
+  assert.equal(c.isOpen(), true, 'still open');
+  assert.equal(offsetOf(s), '-160px');
+  c.destroy();
+  assert.doesNotThrow(() => c.restore(), 'a late restore after destroy is a no-op');
+});
+
+test('flipReflow v1.411 gate r1: an overlapping run strips the earlier marks and its timer cannot clear the new ones', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const dom = new JSDOM('<!doctype html><body><div id="c"><div id="a"></div><div id="b"></div><div id="d"></div><div id="e"></div></div></body>');
+  const doc = dom.window.document;
+  const c = doc.getElementById('c');
+  const pos = new Map();
+  const place = () => Array.from(c.children).forEach((k, i) => pos.set(k, { top: i * 64, left: i * 10 }));
+  place();
+  dom.window.Element.prototype.getBoundingClientRect = function () {
+    const p = pos.get(this) || { top: 0, left: 0 };
+    return { left: p.left, top: p.top, width: 100, height: 64, right: p.left + 100, bottom: p.top + 64 };
+  };
+  const win = { setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (id) => clearTimeout(id), matchMedia: () => ({ matches: false }) };
+  const b = doc.getElementById('b');
+  const d = doc.getElementById('d');
+  const e = doc.getElementById('e');
+  I.flipReflow(c, () => { doc.getElementById('a').remove(); place(); }, { win, doc });
+  assert.equal(b.style.getPropertyValue('--flip-x'), '10px', 'both axes are marked');
+  assert.equal(b.style.getPropertyValue('--flip-y'), '64px');
+  t.mock.timers.tick(200);   // the first run is still easing
+  I.flipReflow(c, () => { b.remove(); place(); }, { win, doc });
+  assert.ok(d.classList.contains('ui-flip') && d.classList.contains('ui-flip--run'), 'the second run marks d');
+  t.mock.timers.tick(120);   // past the FIRST run's timer (320 ms), before the second's (200 + 320)
+  assert.ok(d.classList.contains('ui-flip') && e.classList.contains('ui-flip'), 'the first run\'s timer did not clear the second run\'s marks');
+  t.mock.timers.tick(300);
+  for (const k of [d, e]) {
+    assert.ok(!k.classList.contains('ui-flip') && !k.classList.contains('ui-flip--run'), 'cleared at the end');
+    assert.equal(k.style.getPropertyValue('--flip-x'), '', 'x cleared');
+    assert.equal(k.style.getPropertyValue('--flip-y'), '', 'y cleared');
+  }
 });

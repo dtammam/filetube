@@ -14,7 +14,7 @@ Four looks for the whole app - 2005, 2009, 2014 and 2021 - each with matching ic
 
 ### Modern grid
 A modern home page: one grid of large tiles with a row of filter chips (All, Videos, Audio, Podcasts, Continue watching, Unwatched) and, on a phone, an avatar bar of channels.
-**On by default:** no. **Turn it on:** Settings > Home page > Modern grid.
+**On by default:** no. **Turn it on:** Settings > Home page > Modern grid. A card swipes left: the buttons widen with your finger, and a full swipe moves it to Trash with an Undo.
 
 ### The home feed
 Home as rows by topic (continue watching, new in your library, and more) instead of one flat grid.
@@ -82,7 +82,7 @@ A native host such as the iOS app can also hide this whole interface even on a s
 ## Notifications
 
 ### Web Push
-New-download alerts as push notifications to your devices, even when FileTube is closed. **On by default:** off until you enable it per device in Settings > Notifications (it needs HTTPS; on an iPhone it works for the home-screen-installed web app only). The in-app notification bell is part of the downloads feature above.
+New-download alerts as push notifications to your devices, even when FileTube is closed. **On by default:** off until you enable it per device in Settings > Notifications (it needs HTTPS; on an iPhone it works for the home-screen-installed web app only). The in-app notification bell is part of the downloads feature above. In the bell's list, swipe a row left: Dismiss and, on a video or episode, Delete; a full swipe (or the revealed Delete) moves the file to Trash with an Undo, and a row with no file just clears.
 
 ## Accounts, access and safety
 

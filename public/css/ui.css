@@ -926,6 +926,8 @@ button.ui-row:focus-visible,
   transition: opacity var(--dur-fade) var(--ease-std), transform var(--dur-fade) var(--ease-std);
 }
 .ui-toast.is-visible { opacity: 1; transform: none; }
+/* a toast that is not showing (before its first frame, or fading out) takes no tap: its action is stale */
+.ui-toast:not(.is-visible) { pointer-events: none; }
 .ui-toast__text { flex: 1; min-width: 0; }
 .ui-toast .ui-toast__action { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
@@ -1099,9 +1101,18 @@ input.ui-switch { -webkit-appearance: none; appearance: none; }
   right: 0;
   bottom: 0;
   display: flex;
+  /* v1.411.0: the area is as wide as the revealed gap while a drag runs (interaction.js writes
+     --swipe-gap, never below the buttons' own width); at rest closed it is the buttons' width. */
+  width: var(--swipe-gap, auto);
 }
 .ui-swipe__action {
+  /* the buttons share the gap equally, each keeping its label centred in its share */
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-width: calc(var(--hit) * 1.75);
+  max-width: 100%;
   margin: 0;
   padding: 0 var(--space-8);
   border: 0;
@@ -1109,6 +1120,37 @@ input.ui-switch { -webkit-appearance: none; appearance: none; }
   font: var(--t-callout);
   cursor: pointer;
 }
+/* v1.411.0 commit cue (non-layout, so it eases and never reflows): every button stays laid out at its share of
+   the gap. Past the full-swipe point (is-committing, or is-committed once released) the other buttons fade out
+   and the full-swipe action's own colour washes leftwards from its edge across the whole area (the area's ::before,
+   scaleX 0 to 1, behind the buttons). ui-lint bans animating width / flex / padding, hence transform + opacity. */
+.ui-swipe__actions { isolation: isolate; transform-origin: right center; transition: transform var(--dur-sheet) var(--ease-std); }
+.ui-swipe__action { transition: opacity var(--dur-fast) var(--ease-std); }
+.ui-swipe__action { position: relative; }   /* painted after the area's ::before (tree order), so above the wash */
+.ui-swipe__actions::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform var(--dur-sheet) var(--ease-std);
+}
+.ui-swipe--full-danger > .ui-swipe__actions::before { background-color: var(--accent-fill); }
+.ui-swipe--full-neutral > .ui-swipe__actions::before { background-color: var(--av-tone-7); }
+.ui-swipe.is-committing > .ui-swipe__actions::before,
+.ui-swipe.is-committed > .ui-swipe__actions::before { transform: scaleX(1); }
+.ui-swipe.is-committing .ui-swipe__action:not(.ui-swipe__action--full),
+.ui-swipe.is-committed .ui-swipe__action:not(.ui-swipe__action--full) { opacity: 0; }
+/* a release that leaves the stretched gap for the buttons' own width (open or closed): the area starts scaled
+   to where it was and eases to 1 with the content, so the buttons settle instead of jumping (interaction.js) */
+.ui-swipe.is-settling > .ui-swipe__actions { transform: scaleX(var(--swipe-settle, 1)); transition: none; }
+/* flipReflow (interaction.js): items that moved because a sibling left start at their old spot and ease to
+   their new one. Two phases so the browser sees the from-state first. */
+.ui-flip { transform: translate(var(--flip-x, 0px), var(--flip-y, 0px)); }
+.ui-flip.ui-flip--run { transform: none; transition: transform var(--dur-sheet) var(--ease-std); }
 .ui-swipe__action--neutral { background-color: var(--av-tone-7); }
 .ui-swipe__action--danger { background-color: var(--accent-fill); }
 .ui-swipe__action:active { filter: brightness(0.9); }
@@ -1121,14 +1163,26 @@ input.ui-switch { -webkit-appearance: none; appearance: none; }
   transition: transform var(--dur-sheet) var(--ease-std);
 }
 .ui-swipe.is-dragging .ui-swipe__content { transition: none; }
+/* a committed full swipe slides the content off the left edge; the row takes no touch until the caller
+   removes it or restores it (interaction.js restore()) */
+.ui-swipe.is-committed { pointer-events: none; }
 /* a closed row's underlay is not painted at all: the row's hover / press tints are
    translucent, so over a painted underlay they showed Dismiss / Delete through the row
    (sweep S4's render). Hidden also cannot be hit - a second guard beside `inert`. */
-.ui-swipe:not(.is-open):not(.is-dragging) > .ui-swipe__actions { visibility: hidden; }
+.ui-swipe:not(.is-open):not(.is-dragging):not(.is-committed) > .ui-swipe__actions {
+  visibility: hidden;
+  /* hidden only after the content has settled shut, so a closing row does not show an empty gap */
+  transition: visibility 0s linear var(--dur-sheet);
+}
 /* a swipe row inside a sheet slides over the sheet's own surface, not the page group's */
 .ui-sheet .ui-swipe__content { background-color: var(--surface-overlay); }
 @media (prefers-reduced-motion: reduce) {
-  .ui-swipe__content { transition: none; }
+  .ui-swipe__content,
+  .ui-swipe__actions,
+  .ui-swipe__action,
+  .ui-swipe__actions::before,
+  .ui-flip.ui-flip--run,
+  .ui-swipe:not(.is-open):not(.is-dragging):not(.is-committed) > .ui-swipe__actions { transition: none; }
 }
 
 /* ---- ui-reorder: an item of a drag-to-reorder list (common.js wireReorderable) ------ */

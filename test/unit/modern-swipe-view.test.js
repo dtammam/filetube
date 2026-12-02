@@ -250,16 +250,18 @@ test('S1: Undo with its neighbours gone lands by the nearest one still loaded, a
   } finally { c.done(); }
 });
 
-test('S1: Undo when the next neighbour has left lands before the next one still loaded (cardReturnSlot)', async () => {
+test('S1: Undo when the next neighbour was already gone at trash time: the card lands after its nearest earlier neighbour (view path; the slot rule itself is bound directly below)', async () => {
   const b = await boot();
   try {
-    b.fullSwipe('m3');
+    b.fullSwipe('m4');  // the later neighbour leaves first...
     await tick();
-    const undoM3 = b.undo();
     await wait(420);
-    b.fullSwipe('m4');  // m3's next neighbour leaves while m3's toast is still on screen
+    b.fullSwipe('m3');  // ...then m3: its Undo is the only live one (the earlier toast is dismissed and, fading out, takes no tap)
     await tick();
-    undoM3.click();     // the toast being dismissed is still that item's own Undo
+    await wait(450);
+    const live = Array.from(b.doc.querySelectorAll('.ui-toast__action'));
+    assert.strictEqual(live.length, 1);
+    live[0].click();
     await tick();
     assert.deepStrictEqual(b.ids(), ['m1', 'm2', 'm3'], 'after its nearest earlier neighbour, the later one being gone');
   } finally { b.done(); }
@@ -291,6 +293,9 @@ test('S6: a refused Trash (409, 403) leaves the card in place with today\'s mess
       await tick();
       assert.deepStrictEqual(b.ids(), ['m1', 'm2', 'm3', 'm4']);
       assert.strictEqual(wr.classList.contains('is-leaving') || wr.classList.contains('is-gone'), false, 'the card is back, visible');
+      // gate r1 W3: back means the helper's slid-off state is lifted too (dropping restoreSwipe() from bringBack left it at -400px)
+      assert.strictEqual(wr.classList.contains('is-committed'), false, 'not left slid off (is-committed)');
+      assert.strictEqual(wr.style.getPropertyValue('--swipe-x'), '0px', 'its content is back at rest');
       assert.match(b.toasts().join(), re);
       assert.strictEqual(b.undo(), null);
       assert.deepStrictEqual(b.writes(), ['DELETE /api/videos/m2']);
@@ -751,7 +756,7 @@ test('a long press whose finger then drifts: opening the card menu drops the dra
 
 test('CSS lock: at rest the wrapper clips nothing and transforms nothing; four buttons never outgrow a narrow card', () => {
   const css = read('css/style.css');
-  const REST = '.modern-home-mode #video-grid > .ui-swipe:not(.is-open):not(.is-dragging):not(.is-leaving)';
+  const REST = '.modern-home-mode #video-grid > .ui-swipe:not(.is-open):not(.is-dragging):not(.is-leaving):not(.is-committed)';
   assert.ok(css.includes(REST + ' { overflow: visible; }'), 'no clip at rest (the shared rule clips)');
   assert.ok(css.includes(REST + ' > .ui-swipe__content { transform: none; }'), 'no stacking context per card at rest');
   assert.match(css, /\.modern-home-mode #video-grid > \.ui-swipe \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\);\s*min-width: 0;/, 'the card stretches to its row, a long title cannot widen the track');
@@ -899,4 +904,37 @@ test('source lock: every markup write to the grid goes through setGridHtml, whic
   assert.match(src, /function setGridHtml\(html\) \{\s*detachAllCardSwipes\(\);\s*videoGrid\.innerHTML = html;/);
   assert.match(src, /if \(!append\) detachAllCardSwipes\(\);/, 'putCards too');
   assert.ok((src.match(/setGridHtml\(/g) || []).length >= 6, 'the skeleton, modern error, modern empty, classic error and classic empty arms');
+});
+
+test('source lock v1.411.0: a card that has slid off leaves the grid through flipReflow (the cards after it ease up), never a bare is-gone', () => {
+  const main = read('js/main.js');
+  assert.ok(/flipReflow\(videoGrid, \(\) => wrap\.classList\.add\('is-gone'\)/.test(main), 'is-gone is the mutation inside flipReflow');
+  assert.ok(!/setTimeout\(\(\) => \{ wrap\.classList\.add\('is-gone'\); \}/.test(main), 'no bare is-gone timer');
+});
+
+test('gate r1 W1: a full swipe on a card whose item cannot be read does not strand it slid off, and trashes nothing', async () => {
+  const b = await boot();
+  try {
+    const card = b.card('m2');
+    const wr = card.parentNode;
+    card.setAttribute('data-id', 'ghost'); // cardItemOf(card) finds no item
+    b.drag('x', [390, 380, 100], { el: card.querySelector('.video-info') || card });
+    await tick();
+    assert.strictEqual(wr.classList.contains('is-committed'), false, 'restored');
+    assert.strictEqual(wr.style.getPropertyValue('--swipe-x'), '0px');
+    assert.deepStrictEqual(b.writes(), [], 'nothing was sent');
+  } finally { b.done(); }
+});
+
+// Gate r3 W4: the slot rule bound DIRECTLY (the view test above only reaches the path where the later card was gone at trash
+// time). `after` / `before` are the neighbours saved at the swipe, nearest first; `present` is what is loaded now.
+test('cardReturnSlot: before the first LATER neighbour still loaded, skipping gone ones; else after the nearest EARLIER one still loaded, skipping gone ones; else alone', () => {
+  const { cardReturnSlot } = require('../../public/js/main.js');
+  assert.deepStrictEqual(cardReturnSlot(['m4', 'm5'], ['m2', 'm1'], ['m1', 'm2', 'm3', 'm5']), { before: 'm5' }, 'the nearest later neighbour left: the next one still loaded');
+  assert.deepStrictEqual(cardReturnSlot(['m4', 'm5'], ['m2', 'm1'], ['m1', 'm2', 'm3', 'm4', 'm5']), { before: 'm4' }, 'the nearest later one is loaded: it wins');
+  assert.deepStrictEqual(cardReturnSlot(['m4'], ['m2', 'm1'], ['m1', 'm2']), { after: 'm2' }, 'no later neighbour: after the nearest earlier one');
+  assert.deepStrictEqual(cardReturnSlot(['m4'], ['m2', 'm1'], ['m1']), { after: 'm1' }, 'a gone earlier neighbour is skipped: the next earlier one');
+  assert.deepStrictEqual(cardReturnSlot([], [], ['m1', 'm2']), {}, 'no neighbours at all: alone');
+  assert.deepStrictEqual(cardReturnSlot(['m4'], ['m2'], ['m9']), {}, 'every saved neighbour gone: alone');
+  assert.deepStrictEqual(cardReturnSlot([4, 5], [2], ['4']), { before: '4' }, 'ids compare as strings');
 });

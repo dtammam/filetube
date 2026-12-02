@@ -165,7 +165,8 @@
     FTInteraction.swipeRow(sw2, {
       fullSwipe: 'dismiss',
       actions: [
-        { id: 'dismiss', label: 'Dismiss', kind: 'neutral', onSelect: () => ui.toast('Dismissed') },
+        // a full swipe slides the row off: this demo has nothing to remove, so it brings the row straight back
+        { id: 'dismiss', label: 'Dismiss', kind: 'neutral', onSelect: (sel) => { ui.toast('Dismissed'); if (sel && sel.restore) sel.restore(); } },
         { id: 'delete', label: 'Delete', kind: 'danger', onSelect: () => ui.confirm({ title: 'Delete this file?', confirmLabel: 'Delete', danger: true }).then((yes) => ui.toast(yes ? 'Deleted' : 'Kept')) },
       ],
     });

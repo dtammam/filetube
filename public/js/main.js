@@ -3748,11 +3748,12 @@ const PreviewCards = (function () {
           kind: en.danger ? 'danger' : 'neutral',
           label: () => current(en).label,
           icon: u && typeof u.icon === 'function' ? () => u.icon(current(en).icon, { size: 'sm' }) : undefined,
-          onSelect: () => {
+          onSelect: (sel) => {
             // The item is read from THIS card's own data-id now, never an index or a value from setup.
             const live = cardItemOf(card);
-            if (!live) return;
-            if (en.id === 'delete') trashCardFromSwipe(card, live);
+            if (!live) { if (sel && typeof sel.restore === 'function') sel.restore(); return; } // never strand a slid-off card
+            // A full swipe has already slid the card off the left edge; sel.restore() brings it back on a refusal.
+            if (en.id === 'delete') trashCardFromSwipe(card, live, sel && sel.restore);
             else runCardAction(en.id, card, live);
           },
         })),
@@ -3771,7 +3772,15 @@ const PreviewCards = (function () {
       wrap.classList.add('is-leaving');
       let timer = null;
       if (reduced) wrap.classList.add('is-gone');
-      else timer = setTimeout(() => { wrap.classList.add('is-gone'); }, SWIPE_LEAVE_MS);
+      else {
+        // the card has slid off: the cards after it ease up into its place (FLIP) as it leaves the grid
+        const gone = () => {
+          const FIx = window.FTInteraction;
+          if (FIx && typeof FIx.flipReflow === 'function') FIx.flipReflow(videoGrid, () => wrap.classList.add('is-gone'), { win: window, doc: document });
+          else wrap.classList.add('is-gone');
+        };
+        timer = setTimeout(gone, SWIPE_LEAVE_MS);
+      }
       return () => {
         if (timer !== null) clearTimeout(timer);
         wrap.classList.remove('is-leaving', 'is-gone');
@@ -3779,15 +3788,18 @@ const PreviewCards = (function () {
     }
 
     // S1 / S3 / S6: today's Move to Trash for THIS item, without the confirm, then the Undo toast.
-    async function trashCardFromSwipe(card, item) {
+    async function trashCardFromSwipe(card, item, restoreSwipe) {
       const id = String(item.id);
-      if (swipeTrashing.has(id)) return;
+      if (swipeTrashing.has(id)) { if (typeof restoreSwipe === 'function') restoreSwipe(); return; } // one gesture, one request; the card is not left slid off
       swipeTrashing.add(id);
       // Where it goes back, saved before it leaves (its neighbours by id, nearest first).
       const ids = currentItems.map((it) => String(it.id));
       const at = ids.indexOf(id);
       const place = { after: ids.slice(at + 1), before: ids.slice(0, Math.max(0, at)).reverse(), view: modernGridKey() };
-      const bringBack = slideCardAway(card);
+      const undoLeave = slideCardAway(card);
+      // One way back for both exits: the leaving classes (the revealed button's path), and the helper's own
+      // slid-off state (a full swipe), which restoreSwipe() eases back to closed.
+      const bringBack = () => { undoLeave(); if (typeof restoreSwipe === 'function') restoreSwipe(); };
       const isPodcast = item.kind === 'podcast';
       const r = isPodcast
         ? await deletePodcastCard(item.id, { silentSuccess: true })
