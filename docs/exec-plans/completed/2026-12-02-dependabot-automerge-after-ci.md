@@ -3,7 +3,7 @@ plan: dependabot-automerge-after-ci
 harness: v2 · full (a CI workflow with a write token)
 branch: ci/dependabot-automerge-after-ci
 anchor: outcome
-status: Gate APPROVED r2 @7b06c9e4 (adversary, qa, security-brief), PR #209
+status: Shipped v1.412.0
 next: the full gate, then a PR; the first real Dependabot PR after merge is the live proof
 builder: Sonnet
 gate: APPROVED r2 @7b06c9e4 by adversary, qa and security-brief (full)
@@ -84,3 +84,9 @@ Gate: APPROVED r2 @7b06c9e4 - qa (C1 fixed: my C1 mutant (old jq) fails 22 of th
 - Also require `committer.login == web-flow` on the head commit (security W2, adversary S2): every real Dependabot head has it; only matters if local commit signing is ever turned on.
 - The label job has no concurrency group, so an out-of-order finish, a human reopen or "Update branch" can strip a valid label; `@dependabot rebase` restores it (adversary S3).
 - First live check: the next npm dev minor/patch Dependabot PR gets `automerge-ok`, its green CI fires the merge job; an HTTP 403 there means the workflow_run token is read-only for Dependabot-caused runs (QA W2), fixed with an app token.
+
+## Close-out (bookkeeping after approval, no re-check per RELEASING.md)
+Ships with v1.412.0 (CI and docs only). `git diff --name-only 7b06c9e4..HEAD` before this commit:
+```
+docs/exec-plans/active/2026-12-02-dependabot-automerge-after-ci.md
+```
