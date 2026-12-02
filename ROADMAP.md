@@ -1024,7 +1024,7 @@ Kept verbatim for the record - the full release story lives in Shipped below.
   (`flipReflow`: the items after it start at their old spot and ease to the new one); reduced motion plays none of it.
 - Disclosed: the settle scales the button labels for the ~280 ms it runs; layout, the haptic and real iOS touch are not verified here (no
   Playwright, no device).
-  Plan and evidence: docs/exec-plans/active/2026-12-02-swipe-feel-and-notif-trash.md; device checks: docs/DEVICE-CHECKS.md "Swipes that follow through (v1.411.0)".
+  Plan and evidence: docs/exec-plans/completed/2026-12-02-swipe-feel-and-notif-trash.md; device checks: docs/DEVICE-CHECKS.md "Swipes that follow through (v1.411.0)".
 
 ### v1.410.0 - Remove from start: drop the text every song name shares (2026-11-25)
 
