@@ -54,7 +54,7 @@
     var painted = false;
     var els = {
       list: doc.getElementById('ov-list'), empty: doc.getElementById('ov-empty'), storage: doc.getElementById('ov-storage'),
-      banner: doc.getElementById('ov-banner'), slot: doc.getElementById('player-slot'),
+      banner: doc.getElementById('ov-banner'), slot: doc.getElementById('player-slot'), skeleton: doc.getElementById('ov-skeleton'),
     };
 
     function play(g, i) {
@@ -130,6 +130,10 @@
     }
     function render() {
       TABS.forEach(function (t) { doc.getElementById('ov-tab-' + t).setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
+      // Before the first snapshot nothing is known: a reserved-space skeleton stands in, and "Nothing downloaded" never shows (no blank-then-pop).
+      var known = data.hasSnapshot();
+      els.skeleton.hidden = known;
+      if (!known) { els.list.hidden = true; els.storage.hidden = true; els.empty.hidden = true; return; }
       var storage = tab === 'storage';
       els.list.hidden = storage;
       els.storage.hidden = !storage;

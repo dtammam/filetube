@@ -69,7 +69,7 @@ test('tapping a track plays through the real player into native: audio.load with
     assert.ok(load, 'audio.load was sent');
     assert.deepStrictEqual(load.queue.map((i) => [i.kind, i.id, i.src]), [['track', 'a', '/api/offline/file/track/a'], ['track', 'b', '/api/offline/file/track/b']]);
     assert.strictEqual(load.index, 1);
-    assert.ok(!load.queue.some((i) => 'radioSeed' in i && i.radioSeed === undefined) || true);
+    assert.ok(load.queue.every((i) => i.radioSeed === undefined), 'no radio seed from the offline page');
     assert.deepStrictEqual(p.net.filter((u) => !u.startsWith('/api/offline/file')), p.net, 'no network call');
   } finally { p.close(); }
 });
@@ -187,5 +187,34 @@ test('native\'s audioState drives the real player\'s time labels with only playe
     const cur = p.w.document.getElementById('time-cur');
     assert.ok(cur && /^1:0[5-9]$/.test(cur.textContent), 'the current time label: ' + (cur && cur.textContent));
     assert.strictEqual(p.w.document.getElementById('time-dur').textContent, '2:05');
+  } finally { p.close(); }
+});
+
+test('before the first snapshot: a reserved-space skeleton shows and "Nothing downloaded" never does; the empty text appears only for an empty snapshot (no blank-then-pop)', () => {
+  const p = boot();
+  try {
+    const doc = p.w.document;
+    assert.strictEqual(doc.getElementById('ov-skeleton').hidden, false);
+    assert.strictEqual(doc.getElementById('ov-empty').hidden, true);
+    assert.strictEqual(doc.getElementById('ov-list').hidden, true);
+    // switching tabs before the snapshot keeps the same state
+    doc.getElementById('ov-tab-podcasts').click();
+    doc.getElementById('ov-tab-storage').click();
+    assert.strictEqual(doc.getElementById('ov-empty').hidden, true);
+    assert.strictEqual(doc.getElementById('ov-skeleton').hidden, false);
+    p.fake.emit(SNAP([]));
+    doc.getElementById('ov-tab-music').click();
+    assert.strictEqual(doc.getElementById('ov-skeleton').hidden, true);
+    assert.strictEqual(doc.getElementById('ov-empty').hidden, false);
+    assert.strictEqual(p.fake.of('host.ready').length, 1);
+  } finally { p.close(); }
+});
+
+test('offline-data binds the kind filter itself: a video or tvEpisode row in a snapshot is never in items() (not only the view\'s grouping)', () => {
+  const p = boot();
+  try {
+    p.fake.emit(SNAP([ROW({ id: 'm' }), ROW({ id: 'v', kind: 'video' }), ROW({ id: 'tv', kind: 'tvEpisode' }), ROW({ id: 'e', kind: 'podcastEpisode' })]));
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(p.w.FileTube.offlineData.items().map((r) => r.id).sort())), ['e', 'm']);
+    assert.strictEqual(p.w.FileTube.offlineData.item('video', 'v'), null);
   } finally { p.close(); }
 });

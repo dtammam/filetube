@@ -6,8 +6,8 @@
 // classic globals), so the online pages see the same three globals as before. Pure: no DOM, no fetch, no storage. The other names
 // player.js takes from common.js (fetchCurrentUser, showToast: behind a typeof guard; deriveOrderedIds, computeNeighbors,
 // parentFolder, decodeListContext, buildContextListUrl: the video autoplay-advance; withShareStartTime, shareExternalUrl: the chapter
-// share row) are never reached on a music or podcast load, and test/unit/offline-player-support.test.js runs player.js with only
-// this file and fails on any other global it needs there.
+// share row) are never reached on a music or podcast load, and test/unit/offline-page.test.js boots the real player.js with only
+// this file (no common.js) and fails on any script error, and test/unit/player-support-census.test.js holds the load order on every shell.
 
 // Format duration from seconds to MM:SS or HH:MM:SS
 function formatDuration(seconds) {
@@ -26,7 +26,7 @@ function formatDuration(seconds) {
 
 // Validate/clamp inputs for MediaSession.setPositionState, which THROWS on bad
 // values (non-finite or <= 0 duration, position > duration, etc.). Returns a safe
-// { duration, position, playbackRate } — or null when it can't be represented
+// { duration, position, playbackRate } - or null when it can't be represented
 // (e.g. a live/streaming source with unknown duration) so callers skip the call
 // entirely rather than throw. Pure.
 function clampPositionState(duration, position, playbackRate) {

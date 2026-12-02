@@ -117,9 +117,10 @@ test('the page\'s own scripts never name an /api route (the page never calls the
 
 test('the player template on offline-view.html is the one music.html carries, minus exactly what an audio-only offline page cannot use (a drift lock: the player is reused, not forked)', () => {
   const tpl = (html) => /<template id="player-host-template">([\s\S]*?)<\/template>/.exec(html)[1];
-  // the deliberate differences: no fullscreen button, no picture-in-picture row (no video offline day one), the settings cog drawn from the
+  // the deliberate differences: no transcode overlay (no video), no fullscreen button, no picture-in-picture row (no video offline day one), the settings cog drawn from the
   // icon registry (the lint:ui ratchet refuses a new inline svg), and the speed label written with a plain x (a text glyph the ratchet counts)
   const norm = (t) => t
+    .replace(/\s*<div id="transcode-overlay"[\s\S]*?<\/p>\s*<\/div>/, '')
     .replace(/\s*<button type="button" id="fs-btn"[^\n]*<\/button>/, '')
     .replace(/\s*<button type="button" id="pip-btn"[^\n]*<\/button>/, '')
     .replace(/<svg class="pc-svg-ico"[^>]*><path d="[^"]*"\/><\/svg>/, '<svg class="ui-icon ui-icon--md" aria-hidden="true"><use href="#i-settings"/></svg>')
@@ -195,4 +196,19 @@ test('offline-view.html is a first-class shell: #fs-stage once outside #view-roo
   assert.ok(at('player-support.js') > -1 && at('player-support.js') < at('player.js'));
   assert.ok(PAGE.includes('rel="preload" href="/fonts/geist.woff2"'));
   assert.ok(PAGE.indexOf('rel="preload" href="/fonts/geist.woff2"') < PAGE.indexOf('href="/css/style.css"'));
+});
+
+test('bundle paths: "." and ".." segments, empty segments and the names the app reserves (manifest.json, current.json, staging) are refused; the real list passes', () => {
+  for (const bad of ['./a.js', 'a/./b.js', 'a/../b.js', '../a.js', 'a//b.js', 'a/', '/a.js', 'manifest.json', 'current.json', 'staging', 'staging/a.js', 'A.js', 'a b.js', '']) assert.strictEqual(bundle.pathOk(bad), false, JSON.stringify(bad));
+  for (const ok of ['offline-view.html', 'js/player.js', 'css/style.css', 'fonts/geist.woff2', 'js/manifest.json.js', 'a/manifest.json']) assert.strictEqual(bundle.pathOk(ok), true, ok);
+  for (const f of FILES) assert.ok(bundle.pathOk(f.path), f.path);
+  assert.deepStrictEqual([...bundle.RESERVED], ['manifest.json', 'current.json', 'staging']);
+});
+
+test('offline.css keeps the layout the 320/390/430 measurement needed: wrapping row text, a 48 px minimum row, no nowrap row button, a skeleton with reserved height', () => {
+  const css = fs.readFileSync(path.join(PUB, 'css', 'offline.css'), 'utf8');
+  assert.match(css, /\.ov-item \.ov-text \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;/);
+  assert.match(css, /\.ov-item \.ov-text \{[^}]*min-height: var\(--space-12\)/);
+  assert.match(css, /\.ov-skeleton \{[^}]*min-height:/);
+  assert.match(css, /safe-area-inset-top/);
 });
