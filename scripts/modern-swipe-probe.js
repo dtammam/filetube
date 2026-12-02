@@ -93,8 +93,21 @@ async function open(env, engine, size, opts = {}) {
       await route.fulfill({ response: res, body: (await res.text()) + '\n;window.FTInteraction.swipeRow = undefined;' });
     });
   }
+  // Failure-only diagnostics (gate r2 W3): what the page said and asked for when the grid never showed.
+  const consoleLines = [];
+  const failed = [];
+  const answers = [];
+  page.on('console', (m) => { if (consoleLines.length < 30) consoleLines.push(`${m.type()}: ${m.text().slice(0, 200)}`); });
+  page.on('requestfailed', (q) => failed.push(`${q.method()} ${q.url()} ${q.failure() && q.failure().errorText}`));
+  page.on('response', (x) => { if (/\/api\//.test(x.url()) && answers.length < 40) answers.push(`${x.status()} ${x.request().method()} ${x.url().replace(env.base, '')}`); });
   await page.goto(env.base + '/');
-  await page.waitForFunction(() => document.querySelectorAll('#video-grid .video-card[data-id]').length > 0, null, { timeout: 30000 });
+  try {
+    await page.waitForFunction(() => document.querySelectorAll('#video-grid .video-card[data-id]').length > 0, null, { timeout: 30000 });
+  } catch (err) {
+    const state = await page.evaluate(() => { const g = document.getElementById('video-grid'); return { url: window.location.href, grid: g ? { children: g.children.length, html: g.innerHTML.slice(0, 300), hidden: g.hidden } : null, skeletons: document.querySelectorAll('.skeleton-card, .skeleton-shimmer').length, body: document.body.innerText.slice(0, 200) }; }).catch((e) => ({ evalFailed: String(e) }));
+    console.log('OPEN TIMEOUT diagnostics ' + JSON.stringify({ engine, reducedMotion: opts.reducedMotion || 'no-preference', errors, console: consoleLines, failed, answers, state }));
+    throw err;
+  }
   const cdp = engine === 'chromium' ? await ctx.newCDPSession(page) : null;
   return { browser, ctx, page, cdp, errors, engine, size };
 }
@@ -666,6 +679,15 @@ async function runEdges(env, engine) {
     report(/Restored/.test(t) && !inAudio && serverIds(env).has(c3.id), `${tag} Undo after a chip change: the file is back (server ${serverIds(env).has(c3.id)}), the video card stayed out of Audio (${!inAudio}), toast "${t}"`);
     void sortBefore;
     await r.page.evaluate(() => { try { localStorage.setItem('filetube_modern_chip', 'all'); } catch (_) { /* scratch */ } });
+    // The chip is a SYNCED preference (public/js/prefs-sync.js): the Audio click above reached the server, and the reset to 'all'
+    // goes out on a 1 s debounce. Closing the browser inside that second dropped it, and the NEXT edge's fresh page then read
+    // chip=audio from the server, showed "No audio here yet." and never drew a card (gate r2 W3, caught in webkit as an
+    // open() timeout with `GET /api/home?...filter=audio` in its request log). Wait until the server holds 'all'.
+    const chipOnServer = async () => { const b = await (await r.ctx.request.get(env.base + '/api/prefs')).json(); const v = b && b.prefs && b.prefs.filetube_modern_chip; return v && typeof v === 'object' ? v.value : v; };
+    const t0 = Date.now();
+    let chip = await chipOnServer();
+    for (let k = 0; chip !== 'all' && k < 40; k++) { await sleep(250); chip = await chipOnServer(); }
+    report(chip === 'all', `${tag} the chip preference is back to All on the server before the next edge (${chip}, ${Date.now() - t0} ms after the reset)`);
     await r.browser.close();
   }
   {

@@ -926,6 +926,8 @@ button.ui-row:focus-visible,
   transition: opacity var(--dur-fade) var(--ease-std), transform var(--dur-fade) var(--ease-std);
 }
 .ui-toast.is-visible { opacity: 1; transform: none; }
+/* a toast that is not showing (before its first frame, or fading out) takes no tap: its action is stale */
+.ui-toast:not(.is-visible) { pointer-events: none; }
 .ui-toast__text { flex: 1; min-width: 0; }
 .ui-toast .ui-toast__action { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {

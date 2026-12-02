@@ -73,6 +73,21 @@ test('the action: a sentence-case plain ui-btn; one tap runs it ONCE and dismiss
   assert.strictEqual(visible().length, 0, 'the tap dismissed it');
 });
 
+test('gate r2 S2: tapping the Undo of a toast that was already dismissed (still fading out) does nothing; the CSS gives it no pointer events', () => {
+  const t = mock.timers; t.enable({ apis: ['setTimeout'] });
+  const { showToast } = boot();
+  let undos = 0;
+  showToast('Moved to Trash', { label: 'Undo', onAction: () => { undos++; } });
+  const toast = visible()[0];
+  const btn = toast.querySelector('.ui-toast__action');
+  t.tick(5001);   // the timer dismissed it: is-visible is off, the node waits out its exit
+  assert.ok(toast.isConnected && !toast.classList.contains('is-visible'), 'fading out, not yet removed');
+  btn.click();
+  assert.strictEqual(undos, 0, 'a stale Undo never runs');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../public/css/ui.css'), 'utf8');
+  assert.match(css, /\.ui-toast:not\(\.is-visible\) \{ pointer-events: none; \}/);
+});
+
 test('a malformed action is ignored (no button), the message is text, never markup', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   const { showToast } = boot();

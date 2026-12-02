@@ -253,13 +253,15 @@ test('S1: Undo with its neighbours gone lands by the nearest one still loaded, a
 test('S1: Undo when the next neighbour has left lands before the next one still loaded (cardReturnSlot)', async () => {
   const b = await boot();
   try {
-    b.fullSwipe('m3');
+    b.fullSwipe('m4');  // the later neighbour leaves first...
     await tick();
-    const undoM3 = b.undo();
     await wait(420);
-    b.fullSwipe('m4');  // m3's next neighbour leaves while m3's toast is still on screen
+    b.fullSwipe('m3');  // ...then m3: its Undo is the only live one (the earlier toast is dismissed and, fading out, takes no tap)
     await tick();
-    undoM3.click();     // the toast being dismissed is still that item's own Undo
+    await wait(450);
+    const live = Array.from(b.doc.querySelectorAll('.ui-toast__action'));
+    assert.strictEqual(live.length, 1);
+    live[0].click();
     await tick();
     assert.deepStrictEqual(b.ids(), ['m1', 'm2', 'm3'], 'after its nearest earlier neighbour, the later one being gone');
   } finally { b.done(); }

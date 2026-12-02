@@ -821,6 +821,7 @@
       var a = button({ variant: 'plain', size: 'sm', label: o.action.label, doc: doc });
       a.classList.add('ui-toast__action');
       a.addEventListener('click', function () {
+        if (entry.done) return;   // a dismissed toast still fading out offers nothing (its Undo may be stale)
         if (typeof o.action.onAction === 'function') o.action.onAction();
         dismiss();
       });
