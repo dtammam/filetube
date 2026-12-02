@@ -3,7 +3,7 @@ plan: cleanup-sections
 harness: v2 · full (a destructive surface: a section-wide Move to Trash)
 branch: feat/cleanup-sections
 anchor: outcome
-status: Gate APPROVED r1 @74c58697 (adversary, qa, security-brief), PR #211
+status: Shipped v1.412.0
 next: build, run the checks, measure at 320/390/430/desktop, then the full gate
 builder: Sonnet
 gate: APPROVED r1 @74c58697 by adversary, qa and security-brief (full)
@@ -81,3 +81,9 @@ Gate: APPROVED r1 @74c58697 - qa (lint 0 errors/6 warnings; lint:ui OK; lint:ove
 - Bind the bar lift lifecycle: `destroy()` and the zero-selection path must clear `has-select-bar` and `--select-bar-h` (adversary W1, qa S2; jsdom has no layout, so a probe or a stubbed `offsetHeight`).
 - Source locks for the shell's `select-bar` class, `.cleanup-group` `scroll-margin-top` and `.cleanup-groups.has-bar` clearance (qa S1).
 - Bind: a re-render or "Older than" change clears the selection; removeRows prunes the section lists; the busy guards on "Older than" and Select all (adversary S1 to S3; all safe today through the re-check).
+
+## Close-out (bookkeeping after approval, no re-check per RELEASING.md)
+`git diff --name-only 74c58697..HEAD` before this commit:
+```
+docs/exec-plans/active/2026-12-02-cleanup-sections.md
+```
