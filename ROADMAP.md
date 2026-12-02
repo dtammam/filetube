@@ -1023,7 +1023,7 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 - Measured (headless Chromium, 320/390/430/1280): bar 44 px tall, 8 px above the tab pill on a phone; the section buttons are 32 px tall at
   every width and Select all is 102 px in both states. Disclosed: the last section cannot scroll to the very top when too little follows it;
   real iOS touch, safe-area and the mini-player lift on a device are not verified here.
-  Plan and evidence: docs/exec-plans/active/2026-12-02-cleanup-sections.md; device checks: docs/DEVICE-CHECKS.md "Clean up sections (v1.412.0)".
+  Plan and evidence: docs/exec-plans/completed/2026-12-02-cleanup-sections.md; device checks: docs/DEVICE-CHECKS.md "Clean up sections (v1.412.0)".
 
 ### v1.411.0 - Swipes follow through, and a full swipe on a notification moves it to Trash (2026-12-02)
 
