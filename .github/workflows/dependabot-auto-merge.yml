@@ -7,17 +7,20 @@ name: Dependabot auto-merge
 # block the visual baseline bot, whose workflow-token PRs never run CI normally.
 #
 # Two jobs, two events:
-#   1. `label` (pull_request): for a Dependabot PR in the AUTO tier, add the
-#      `automerge-ok` label. MANUAL-tier PRs get no label and just sit for Dean.
+#   1. `label` (pull_request, EVERY event of a PR opened by dependabot[bot]): add the
+#      `automerge-ok` label only when the actor is dependabot[bot] AND the tier is AUTO;
+#      otherwise REMOVE it (so a human push to a labelled PR, or a changed tier, drops
+#      it). MANUAL-tier PRs get no label and just sit for Dean.
 #   2. `merge` (workflow_run, the "CI" workflow completed): merge a labelled
 #      Dependabot PR only when that CI run is fully green AND is for the PR's
 #      current head commit.
 #
 #   AUTO (labelled, merges itself once CI is green):
-#     * a github-actions bump that is NOT a major, OR
 #     * an npm DEV dependency (direct:development) patch/minor bump that does
-#       not touch jsdom.
+#       not touch jsdom. NOTHING else.
 #   MANUAL (no label -> the PR just sits for Dean):
+#     * every github-actions bump of any size (a workflow-token merge of a PR that
+#       edits .github/workflows is refused without the `workflows` permission),
 #     * every MAJOR (any ecosystem),
 #     * every RUNTIME dep (direct:production - dotenv/express/mime-types ship
 #       in the image),
@@ -35,6 +38,9 @@ name: Dependabot auto-merge
 # SECURITY (the workflow_run job runs on the base repo WITH a write token):
 #   * it never checks out or runs code from the PR; it only reads metadata through
 #     the API, and passes event values through env (never interpolated into scripts);
+#   * the PR must be authored by dependabot[bot] AND its head commit must be authored
+#     by dependabot[bot] with a verified signature (GitHub signs Dependabot commits),
+#     so a human push onto a Dependabot branch cannot ride an earlier label;
 #   * `merge` is pinned to the CI run's head_sha with --match-head-commit, so a push
 #     after CI cannot be merged untested;
 #   * permissions: top level is read-only; write is granted per job.
@@ -61,34 +67,28 @@ permissions: {}
 jobs:
   label:
     runs-on: ubuntu-latest
-    # Only ever act on Dependabot's own PRs.
-    if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]'
+    # Every pull_request event of a PR OPENED by Dependabot, so a later human push can
+    # remove the label. The label is only ever ADDED when the actor is Dependabot too.
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
     permissions:
       contents: read
       pull-requests: write
     steps:
       - name: Fetch Dependabot metadata
         id: meta
+        if: github.actor == 'dependabot[bot]'
         uses: dependabot/fetch-metadata@v2
 
       - name: Label the low-risk tier only
+        id: label
         if: >
+          github.actor == 'dependabot[bot]' &&
+          steps.meta.outputs.package-ecosystem == 'npm_and_yarn' &&
+          steps.meta.outputs.dependency-type == 'direct:development' &&
+          !contains(steps.meta.outputs.dependency-names, 'jsdom') &&
           (
-            steps.meta.outputs.package-ecosystem == 'github_actions' &&
-            (
-              steps.meta.outputs.update-type == 'version-update:semver-minor' ||
-              steps.meta.outputs.update-type == 'version-update:semver-patch'
-            )
-          )
-          ||
-          (
-            steps.meta.outputs.package-ecosystem == 'npm_and_yarn' &&
-            steps.meta.outputs.dependency-type == 'direct:development' &&
-            !contains(steps.meta.outputs.dependency-names, 'jsdom') &&
-            (
-              steps.meta.outputs.update-type == 'version-update:semver-minor' ||
-              steps.meta.outputs.update-type == 'version-update:semver-patch'
-            )
+            steps.meta.outputs.update-type == 'version-update:semver-minor' ||
+            steps.meta.outputs.update-type == 'version-update:semver-patch'
           )
         run: |
           gh label create automerge-ok --repo "$REPO" --color 0e8a16 \
@@ -97,6 +97,13 @@ jobs:
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Remove the label when the PR is not an AUTO-tier Dependabot update
+        if: ${{ !cancelled() && steps.label.outcome != 'success' }}
+        run: gh pr edit "$PR_URL" --remove-label automerge-ok || echo "label not present; nothing to remove"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   merge:
@@ -115,15 +122,25 @@ jobs:
       - name: Merge a labelled Dependabot PR whose CI is green for its current head
         run: |
           set -euo pipefail
-          pr="$(jq -r '.pull_requests[0].number // empty' <<<"$RUN_PRS")"
+          pr="$(jq -r '.[0].number // empty' <<<"$RUN_PRS")"
+          if [ -z "$pr" ]; then
+            pr="$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq '.[0].number // empty')"
+          fi
           if [ -z "$pr" ]; then echo "no PR on this CI run; nothing to do"; exit 0; fi
 
-          read -r author state head labels < <(gh api "repos/$REPO/pulls/$pr" \
-            --jq '[.user.login, .state, .head.sha, ([.labels[].name] | join(","))] | @tsv')
+          read -r author state head has_label < <(gh api "repos/$REPO/pulls/$pr" \
+            --jq '[.user.login, .state, .head.sha, (if ([.labels[].name] | index("automerge-ok")) != null then "yes" else "no" end)] | @tsv')
           [ "$author" = "dependabot[bot]" ] || { echo "PR #$pr is not by dependabot[bot]; skip"; exit 0; }
           [ "$state" = "open" ] || { echo "PR #$pr is $state; skip"; exit 0; }
-          case ",$labels," in *,automerge-ok,*) ;; *) echo "PR #$pr has no automerge-ok label (manual tier); skip"; exit 0 ;; esac
+          [ "$has_label" = "yes" ] || { echo "PR #$pr has no automerge-ok label (manual tier); skip"; exit 0; }
           [ "$head" = "$HEAD_SHA" ] || { echo "CI ran for $HEAD_SHA but PR head is $head; skip"; exit 0; }
+
+          # The head commit itself must be Dependabot's own, signed by GitHub.
+          read -r c_author c_verified < <(gh api "repos/$REPO/commits/$head" \
+            --jq '[.author.login, .commit.verification.verified] | @tsv')
+          if [ "$c_author" != "dependabot[bot]" ] || [ "$c_verified" != "true" ]; then
+            echo "head commit is not a verified dependabot[bot] commit ($c_author, $c_verified); skip"; exit 0
+          fi
 
           # Not green unless EVERY job of this run succeeded and the required ones exist.
           jobs="$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[] | [.name, .conclusion] | @tsv')"

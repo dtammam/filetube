@@ -421,22 +421,27 @@ as PRs; see the tiered auto-merge below.
 A low-risk Dependabot PR that passes full CI merges itself; a high-risk one waits
 for Dean. `.github/workflows/dependabot-auto-merge.yml` has two jobs:
 
-1. `label` (on `pull_request`): for the AUTO tier only, adds the `automerge-ok`
-   label (creating it if missing).
+1. `label` (on every `pull_request` event of a Dependabot-authored PR): adds the
+   `automerge-ok` label (creating it if missing) only when the actor is
+   `dependabot[bot]` and the tier is AUTO; otherwise removes it, so a human push
+   to a labelled PR drops the label.
 2. `merge` (on `workflow_run`, the "CI" workflow completed): merges the PR only
    when the CI run succeeded, was a `pull_request` run, the PR is open, authored
-   by `dependabot[bot]`, carries `automerge-ok`, and the run's head sha equals the
-   PR's current head. It reads the run's job list through the API: `secret-scan`,
+   by `dependabot[bot]`, carries `automerge-ok`, the run's head sha equals the
+   PR's current head, and that head commit is authored by `dependabot[bot]` with a
+   verified signature. (If the CI run lists no PR, it is found by commit.) It reads the run's job list through the API: `secret-scan`,
    `audit`, `lint` and the `ci (...)` matrix legs must all be `success`; a
    failure, cancellation or skip is not green. `visual` is a report, never a gate.
    The merge is pinned with `--match-head-commit`, and uses the repo's merge-commit
    style when allowed, else squash.
 
-- **AUTO** (labelled, merges itself once CI is green): a github-actions bump that
-  is not a major, and an npm **dev** dependency (`direct:development`) patch/minor
-  bump that does not touch **jsdom**. The `npm-minor-patch` group is dev-only,
-  so a grouped PR is all-development.
-- **MANUAL** (Dean reviews a short digest): every **major** (any ecosystem);
+- **AUTO** (labelled, merges itself once CI is green): only an npm **dev**
+  dependency (`direct:development`) patch/minor bump that does not touch
+  **jsdom**. The `npm-minor-patch` group is dev-only, so a grouped PR is
+  all-development.
+- **MANUAL** (Dean reviews a short digest): every **github-actions** bump of any
+  size (a workflow-token merge of a PR that edits `.github/workflows` is refused,
+  as the token cannot hold the `workflows` permission); every **major** (any ecosystem);
   every **runtime** dep (`direct:production` - dotenv/express/mime-types ship
   in the image); the **Docker base image**; and **jsdom** (test-infra the
   whole suite rides). No label, so the PR just sits.

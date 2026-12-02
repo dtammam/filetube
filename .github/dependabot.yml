@@ -7,9 +7,9 @@
 #   decision): a low-risk dependency PR that passes full CI (all Node 22/24 legs +
 #   the audit gate) merges itself; a high-risk one waits for Dean.
 #   * AUTO (self-merges once CI is green): a patch/minor bump of a DEV
-#     dependency, and any non-major github-actions bump. These are the
-#     dependencies that cannot reach the running container.
-#   * MANUAL (Dean reviews a short digest, always): every MAJOR (any
+#     dependency (never jsdom). These cannot reach the running container.
+#   * MANUAL (Dean reviews a short digest, always): every github-actions bump
+#     (a workflow-token merge cannot edit .github/workflows); every MAJOR (any
 #     ecosystem); every RUNTIME dependency (dotenv/express/mime-types - they
 #     ship in the image); the Docker base image; and jsdom (a test-infra dep
 #     whose behaviour the whole suite rides). The auto-merge WORKFLOW encodes

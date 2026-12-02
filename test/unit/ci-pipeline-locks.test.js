@@ -224,24 +224,33 @@ test('auto-merge: the machinery is CONTAINED to the dependabot-auto-merge workfl
 
 const AUTOMERGE_DOC = yaml.load(raw('.github/workflows/dependabot-auto-merge.yml'));
 
-test('auto-merge: label job acts ONLY on dependabot PRs, via fetch-metadata, and labels (never arms --auto)', () => {
-  assert.match(AUTOMERGE, /if:\s*github\.event_name == 'pull_request' && github\.actor == 'dependabot\[bot\]'/, 'label job gated to dependabot as the actor');
+test('auto-merge: label job runs on every event of a dependabot-authored PR, ADDS only for a dependabot actor, and REMOVES otherwise', () => {
+  assert.match(AUTOMERGE, /if:\s*github\.event_name == 'pull_request' && github\.event\.pull_request\.user\.login == 'dependabot\[bot\]'/, 'label job gated to dependabot-authored PRs');
+  const lab = AUTOMERGE_DOC.jobs.label.steps;
+  assert.strictEqual(lab.find((x) => x.id === 'meta').if, "github.actor == 'dependabot[bot]'", 'metadata only for a dependabot actor');
+  assert.match(lab.find((x) => x.id === 'label').if, /github\.actor == 'dependabot\[bot\]'/, 'the label is added only when the actor is dependabot too');
+  const rm = lab.find((x) => /--remove-label automerge-ok/.test(x.run || ''));
+  assert.ok(rm, 'a step removes the label');
+  assert.match(rm.if, /steps\.label\.outcome != 'success'/, 'removal runs whenever the label step did not add it');
+  assert.match(rm.run, /--remove-label automerge-ok \|\|/, 'a not-present label is tolerated');
   assert.match(AUTOMERGE, /uses:\s*dependabot\/fetch-metadata@/, 'reads the PR metadata');
   assert.match(AUTOMERGE, /--add-label automerge-ok/, 'the AUTO tier is marked with the automerge-ok label');
   assert.doesNotMatch(AUTOMERGE, /--auto\b/, 'no GitHub auto-merge: it only waits for CI when main is branch-protected, and it is not');
   assert.doesNotMatch(AUTOMERGE, /enablePullRequestAutoMerge/, 'no GraphQL auto-merge either');
 });
 
-test('auto-merge: the AUTO tier EXCLUDES majors, runtime deps, docker, and jsdom (Dean tiers)', () => {
+test('auto-merge: the AUTO tier is npm DEV minor/patch only; majors, runtime deps, docker, jsdom and ALL github-actions bumps are excluded (Dean tiers)', () => {
   // The load-bearing gates in the label step's `if:` condition. Removing any one widens the
   // auto lane past Dean's tiering. BOTH arms gate POSITIVELY on minor/patch (an unknown
   // update-type fails CLOSED); no `!= major` gate survives.
   assert.doesNotMatch(AUTOMERGE, /!=\s*'version-update:semver-major'/, 'no negative != major gate (fail-open removed)');
-  assert.strictEqual((AUTOMERGE.match(/version-update:semver-minor/g) || []).length, 2, 'both arms positively require minor');
-  assert.strictEqual((AUTOMERGE.match(/version-update:semver-patch/g) || []).length, 2, 'both arms positively require patch');
+  assert.strictEqual((AUTOMERGE.match(/version-update:semver-minor/g) || []).length, 1, 'the one (npm) arm positively requires minor');
+  assert.strictEqual((AUTOMERGE.match(/version-update:semver-patch/g) || []).length, 1, 'the one (npm) arm positively requires patch');
+  assert.match(AUTOMERGE, /package-ecosystem == 'npm_and_yarn'/, 'npm is the only ecosystem in the tier');
+  assert.doesNotMatch(AUTOMERGE, /github_actions/, 'a github-actions update can never get the label (a workflow-token merge of a workflows edit is refused)');
   assert.match(AUTOMERGE, /dependency-type == 'direct:development'/, 'npm arm: DEV deps only (runtime = production = manual)');
   assert.match(AUTOMERGE, /!contains\(steps\.meta\.outputs\.dependency-names, 'jsdom'\)/, 'npm arm: never jsdom');
-  const cond = AUTOMERGE.slice(AUTOMERGE.indexOf('if: >\n          (\n'), AUTOMERGE.indexOf('run: |\n          gh label create'));
+  const cond = AUTOMERGE_DOC.jobs.label.steps.find((x) => x.id === 'label').if;
   assert.ok(cond.length > 100, 'the tier condition was located');
   assert.doesNotMatch(cond, /package-ecosystem == 'docker'/, 'the Docker ecosystem is never auto-merged');
 });
@@ -262,6 +271,10 @@ test('auto-merge: the merge job is label-gated, dependabot-only, open-only, and 
   assert.match(step, /"\$head" = "\$HEAD_SHA"/, 'the CI run head_sha must equal the PR current head');
   assert.match(step, /--match-head-commit "\$head"/, 'the merge itself is pinned to that sha');
   assert.match(step, /gh pr merge "\$pr" "\$style"/, 'merges with the repo-appropriate style');
+  assert.match(step, /commits\/\$head"/, 'the head commit is looked up');
+  assert.match(step, /"\$c_author" != "dependabot\[bot\]"/, 'head commit author must be dependabot');
+  assert.match(step, /"\$c_verified" != "true"/, 'head commit signature must be verified');
+  assert.match(step, /commits\/\$HEAD_SHA\/pulls/, 'empty pull_requests falls back to the commit lookup');
   assert.match(step, /allow_merge_commit/, 'merge style read from the repo at run time');
   assert.match(step, /allow_squash_merge/, 'squash is the fallback');
 });
