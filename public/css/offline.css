@@ -1,6 +1,6 @@
 /* v1.413.0 offline view: the offline page's own layout (public/offline-view.html). Tokens only; the look comes from tokens.css, ui.css and
    style.css like every shell. */
-.offline-view { padding: var(--space-3) var(--space-4) var(--space-16); }
+.offline-view { padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--space-4) calc(var(--space-16) + env(safe-area-inset-bottom)); }
 .ov-header { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
 .ov-logo { font-weight: var(--fw-bold); }
 .ov-status { flex: 1; opacity: 0.7; }
