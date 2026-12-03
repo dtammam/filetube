@@ -187,7 +187,9 @@ test('both routes refuse anything but a device token: a cookie session, a media 
 
 test('offline-view.html is a first-class shell: #fs-stage once, the dock, the shared body lock and ambient host before player.js, the geist preload, boot first in the head', () => {
   const head = PAGE.slice(PAGE.indexOf('<head>'), PAGE.indexOf('</head>'));
-  assert.ok(head.indexOf('<script src="/js/offline-boot.js">') > -1 && head.indexOf('<script src="/js/offline-boot.js">') === head.indexOf('<script'), 'offline-boot.js is the first script in <head>');
+  const headScripts = head.match(/<script src="[^"]+"><\/script>/g);
+  assert.match(headScripts[0], /offline-inline\/index-1\.js/, 'the lifted boot error recorder is the first script in <head> (boot errors are recorded from the first moment)');
+  assert.strictEqual(headScripts[1], '<script src="/js/offline-boot.js"></script>', 'offline-boot.js is the second script in <head>, right after the recorder, before anything reads localStorage or the URL');
   assert.ok(head.indexOf('Content-Security-Policy') < head.indexOf('<script'), 'the CSP meta precedes every script');
   assert.strictEqual((PAGE.match(/id="fs-stage"/g) || []).length, 1);
     assert.ok(PAGE.includes('id="player-dock"'));

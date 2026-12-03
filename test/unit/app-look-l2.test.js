@@ -244,7 +244,8 @@ function block(html, kind) {
 
 test('reserve blocks: every header shell (discovered, not listed) carries BOTH blocks, byte-identical, right after </header> and the bottom nav', () => {
   const discovered = fs.readdirSync(path.join(REPO, 'public')).filter((f) => f.endsWith('.html'))
-    .map((f) => 'public/' + f).filter((f) => read(f).includes('class="header-right"'));
+    .map((f) => 'public/' + f).filter((f) => read(f).includes('class="header-right"'))
+    .filter((f) => !require('../helpers/shell-census').exempt(f, 'chrome-reserve-inline')); // the offline page: checked in its own test below
   discovered.push('lib/ytdlp/views/subscriptions.html');
   assert.ok(discovered.length >= 11, `found ${discovered.length} header shells (floor 11)`);
   assert.deepStrictEqual(discovered.slice().sort(), SHELLS.slice().sort(), 'the shell set is the one this test lists');
@@ -264,6 +265,22 @@ test('reserve blocks: every header shell (discovered, not listed) carries BOTH b
     assert.strictEqual(h.text, ref.h, `${shell}: header block byte-identical`);
     assert.strictEqual(n.text, ref.n, `${shell}: nav block byte-identical`);
   }
+});
+
+test('reserve blocks: the derived offline page (exempt, shell-census.js) carries both reserves as lifted files: same bytes, same positions (after </header>, after the bottom nav, before the first body script that follows)', () => {
+  const ref = read('public/index.html');
+  const body = (b) => b.text.replace(/^<!--[^>]*-->\s*<script>/, '').replace(/<\/script>$/, '');
+  const html = read('public/offline-view.html');
+  const lifted = (afterRe) => {
+    const m = afterRe.exec(html);
+    assert.ok(m, 'anchor found');
+    const t = /^\s*<script src="(\/js\/offline-inline\/[^"]+)"><\/script>/.exec(html.slice(m.index + m[0].length));
+    assert.ok(t, 'a lifted script follows ' + m[0]);
+    return read('public' + t[1]);
+  };
+  assert.strictEqual(lifted(/<\/header>/), body(block(ref, 'header')), 'header reserve: byte-identical, right after </header>');
+  assert.strictEqual(lifted(/id="bottom-nav"[\s\S]*?<\/nav>/), body(block(ref, 'nav')), 'nav reserve: byte-identical, right after the bottom nav');
+  assert.ok(!/<script>/.test(html), 'and no inline script exists (the CSP)');
 });
 
 test('reserve blocks: their glyphs are the sprite icons common.js builds (no drift)', () => {

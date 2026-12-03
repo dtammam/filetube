@@ -33,8 +33,18 @@ const SHELLS = fs.readdirSync(PUBLIC).filter((f) => f.endsWith('.html')
   && fs.readFileSync(path.join(PUBLIC, f), 'utf8').includes(COMMON)).map((f) => path.join('public', f))
   .concat([path.join('lib', 'ytdlp', 'views', 'subscriptions.html')]);
 
-function headOf(rel) {
+// The offline page (shell-census.js exemption 'boot-recorder-inline') cannot carry an inline script (CSP script-src 'self'): its recorder is
+// the same bytes lifted to a file and loaded as the FIRST head script. Reading that page with the first head <script src> inlined back makes
+// every check below (first, once, byte-identical, ES5) apply to the lifted form unchanged; and the src must be the first head script.
+function shellHtml(rel) {
   const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  if (!require('./../helpers/shell-census').exempt(rel, 'boot-recorder-inline')) return html;
+  const m = /<script src="(\/js\/offline-inline\/[^"]+\.js)"><\/script>/.exec(html);
+  assert.ok(m && html.slice(0, m.index).indexOf('<script') === -1, rel + ': the lifted recorder is the first script of the page');
+  return html.replace(m[0], '<script>' + fs.readFileSync(path.join(PUBLIC, m[1]), 'utf8') + '</script>');
+}
+function headOf(rel) {
+  const html = shellHtml(rel);
   const end = html.search(/<\/head>/i);
   assert.ok(end > 0, rel + ' has a </head>');
   return html.slice(0, end);
@@ -59,7 +69,7 @@ for (const rel of SHELLS) {
     const first = firstHeadScript(rel);
     assert.ok(first.body.startsWith(MARKER), rel + ': the first head script is the recorder, got ' + first.tag.slice(0, 60));
     assert.strictEqual(first.tag.indexOf('<script>'), 0, 'a plain inline script (no src, no type)');
-    const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    const html = shellHtml(rel);
     assert.strictEqual(html.split(MARKER).length - 1, 1, 'exactly once');
   });
 }

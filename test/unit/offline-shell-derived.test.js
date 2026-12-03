@@ -40,10 +40,12 @@ test('no inline script, no inline handler, no comment, and the CSP meta precedes
   }
 });
 
-test('offline-boot.js is the first script in <head> of every derived shell; the server-only scripts are gone; the responder and shell table follow', () => {
+test('the boot error recorder, then offline-boot.js, are the first scripts in <head> of every derived shell; the server-only scripts are gone; the responder and shell table follow', () => {
   for (const [name, html] of Object.entries(shells)) {
     const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
-    assert.strictEqual(/<script[^>]*src="([^"]+)"/.exec(head)[1], '/js/offline-boot.js', name);
+    const heads = [...head.matchAll(/<script[^>]*src="([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(/^\/js\/offline-inline\/[^/]+\.js$/.test(heads[0]) && fs.readFileSync(path.join(PUB, heads[0]), 'utf8').startsWith('/* ft-boot-errors v1 '), `${name}: the lifted boot error recorder is first`);
+    assert.strictEqual(heads[1], '/js/offline-boot.js', name);
     for (const gone of shellBuild.DROPPED) assert.ok(!html.includes(`/${gone}"`), `${name}: ${gone} must be dropped`);
     const at = (s) => html.indexOf(`src="/js/${s}"`);
     assert.ok(at('offline-boot.js') < at('offline-fetch.js') && at('offline-fetch.js') < at('offline-shells.js'), name);

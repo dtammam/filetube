@@ -48,10 +48,12 @@ function deriveShell(name, html, inlineFiles) {
   const need = (re, what) => { if (!re.test(out)) throw new Error(`${name}.html: ${what} not found; the derivation needs updating`); };
   need(/<html lang="en">/, '<html lang="en">');
   out = out.replace('<html lang="en">', '<html lang="en" class="ft-offline">');
-  // offline-boot.js FIRST in <head> (right after the charset meta; the CSP meta before any script), then the responder and the shell table
-  need(/<meta charset="UTF-8">\n/, '<meta charset="UTF-8">');
-  out = out.replace('<meta charset="UTF-8">\n', '<meta charset="UTF-8">\n' +
-    `  <meta http-equiv="Content-Security-Policy" content="${CSP}">\n` +
+  // CSP meta right after the charset (before any script); then the boot error recorder (the shells' own first head script, lifted to a file
+  // by the walk above: boot errors must be recorded from the first moment, test/unit/boot-error-recorder.test.js), THEN offline-boot.js,
+  // the responder and the shell table.
+  need(/<meta charset="UTF-8">\n {2}<script src="\/js\/offline-inline\/[^"]+"><\/script>\n/, 'the boot error recorder as the first head script');
+  out = out.replace(/(<meta charset="UTF-8">\n)( {2}<script src="\/js\/offline-inline\/[^"]+"><\/script>\n)/, (m, cs, rec) => cs +
+    `  <meta http-equiv="Content-Security-Policy" content="${CSP}">\n` + rec +
     '  <script src="/js/offline-boot.js"></script>\n' +
     '  <script src="/js/offline-fetch.js"></script>\n' +
     '  <script src="/js/offline-shells.js"></script>\n');

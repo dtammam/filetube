@@ -37,7 +37,8 @@ test('the page boots with the real modules: no script error, no network call, li
     await tick(300);
     assert.deepStrictEqual(p.errors, []);
     assert.deepStrictEqual(p.net, []);
-    assert.strictEqual(p.srcs[0], '/js/offline-boot.js', 'offline-boot.js runs first');
+    assert.match(p.srcs[0], /^\/js\/offline-inline\/index-1\.js$/, 'the boot error recorder runs first');
+    assert.strictEqual(p.srcs[1], '/js/offline-boot.js', 'offline-boot.js runs right after it');
     assert.ok(p.srcs.includes('/js/common.js') && p.srcs.includes('/js/main.js') && p.srcs.includes('/js/player.js'), 'the real modules load');
     assert.ok(!p.srcs.includes('/js/prefs-sync.js') && !p.srcs.includes('/js/offline.js'), 'the server-only scripts do not');
     assert.strictEqual(p.fake.of('library.subscribe').length, 1);
