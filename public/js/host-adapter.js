@@ -11,7 +11,7 @@
 // comes back as DATA: an event is validated against EVENTS and ignored when it does not fit.
 (function (root) {
   var VERSION_RE = /^\d+\.\d+\.\d+/;
-  var CAPABILITIES = ['orientation', 'haptics', 'battery', 'serverSettings', 'statusBar', 'network', 'downloads', 'mediaFetch', 'nativeAudio', 'nativeVideoAudio', 'nativeVideo', 'nativeVideoDock', 'nativeVideoPip', 'nativeTabBar', 'idleDisplay'];
+  var CAPABILITIES = ['orientation', 'haptics', 'battery', 'serverSettings', 'statusBar', 'network', 'downloads', 'mediaFetch', 'nativeAudio', 'nativeVideoAudio', 'nativeVideo', 'nativeVideoDock', 'nativeVideoPip', 'nativeTabBar', 'idleDisplay', 'offlineLibrary', 'offlineView'];
   // v1.387.0 offline playback (plan D5). The download kinds the web may ask for (the manifest's enum) and the
   // fields of one downloaded ITEM as native reports it: a `download` event, and each element of a
   // `downloadsSnapshot`. kind is always a single-item kind; an album or season add reports its MEMBERS, each
@@ -38,6 +38,50 @@
     };
   }
   var DOWNLOAD_LENIENT = { state: 'none', error: 'other' };
+  // v1.413.0 offline view (plan docs/exec-plans/active/2026-12-02-offline-view.md D3, D7). `offlineLibrary` is announced ONLY by the app's
+  // offline web view (the cached offline page): library.subscribe / unsubscribe, offline.goOnline, and the librarySnapshot event.
+  // `offlineView` is announced ONLY by the server web view while the user's "Offline view (beta)" setting is on: prefs.mirror.
+  // The offline page's own mirrored preferences arrive as host.offlinePrefs (a document-start field, not an event).
+  var MIRROR_KEYS = ['ft-era', 'ft-mode', 'ft-modern-mode', 'ft-icons', 'ft-music-skin', 'ft-music-shuffle', 'ft-star-ratings'];
+  var MIRROR_MAX_KEYS = 32, MIRROR_MAX_VALUE = 4096;
+  function mirrorValuesOk(values) {
+    if (!values || typeof values !== 'object' || Array.isArray(values)) return false;
+    var n = 0;
+    for (var k in values) {
+      if (!Object.prototype.hasOwnProperty.call(values, k)) continue;
+      if (MIRROR_KEYS.indexOf(k) < 0 || typeof values[k] !== 'string' || values[k].length > MIRROR_MAX_VALUE) return false;
+      if (++n > MIRROR_MAX_KEYS) return false;
+    }
+    return true;
+  }
+  function libraryRowFields() {
+    return {
+      kind: { enum: DOWNLOAD_ITEM_KINDS.slice(), req: true },
+      id: { is: 'string', min: 1, max: 512, req: true },
+      title: { is: 'string', max: 1024, req: true },
+      subtitle: { is: 'string', max: 1024 },
+      album: { is: 'string', max: 1024 },
+      trackNumber: { is: 'number', min: 0 },
+      discNumber: { is: 'number', min: 0 },
+      durationSec: { is: 'number', min: 0 },
+      parentKind: { enum: ['album', 'tvSeason'] },
+      parentId: { is: 'string', min: 1, max: 512 },
+      bytes: { is: 'number', min: 0 },
+      addedAt: { is: 'number', min: 0 },
+      position: { is: 'object', props: { positionSec: { is: 'number', min: 0, req: true }, durationSec: { is: 'number', min: 0, req: true }, at: { is: 'number', min: 0, req: true } } },
+      src: { is: 'string', min: 1, max: 2048, req: true },
+      artworkSrc: { is: 'string', min: 1, max: 2048 },
+      updateAvailable: { is: 'boolean' },
+    };
+  }
+  function libraryStorageFields() {
+    return {
+      usedBytes: { is: 'number', min: 0, req: true },
+      capBytes: { is: 'number', nullable: true, min: 0 },
+      freeBytes: { is: 'number', min: 0, req: true },
+      byKind: { is: 'object', props: { track: { is: 'number', min: 0 }, podcastEpisode: { is: 'number', min: 0 }, video: { is: 'number', min: 0 }, tvEpisode: { is: 'number', min: 0 } } },
+    };
+  }
   // v1.397.0 nativeAudio (plan docs/exec-plans/completed/2026-10-28-native-audio.md, D4-D7): the iOS app plays music and podcasts
   // through a native engine. The web sends the WHOLE queue of Items in audio.load (D5) and intents after it; native echoes the
   // queue in every audioState (it may have appended radio picks itself) and the web REPLACES its view with each snapshot
@@ -195,6 +239,11 @@
     // the phone awake (the idle timer off) while true; dim = really dim the screen and ask for the lowest frame rate while true.
     'display.hold': { cap: 'idleDisplay', fields: { on: { is: 'boolean', req: true } } },
     'display.dim': { cap: 'idleDisplay', fields: { on: { is: 'boolean', req: true } } },
+    // v1.413.0 offline view: the OFFLINE page asks for its library and for the server again; the SERVER page mirrors preferences.
+    'library.subscribe': { cap: 'offlineLibrary', fields: {} },
+    'library.unsubscribe': { cap: 'offlineLibrary', fields: {} },
+    'offline.goOnline': { cap: 'offlineLibrary', fields: {} },
+    'prefs.mirror': { cap: 'offlineView', fields: { values: { is: 'object', req: true } } },
   };
 
   // Native to web (event.detail of a 'filetube-host' CustomEvent on window).
@@ -255,6 +304,9 @@
     // pill's height + its gap above the safe area in CSS px (safe area excluded), once after the announce and on every change.
     navTap: { fields: { id: { is: 'string', min: 1, max: 64, req: true } } },
     navBarMetrics: { fields: { height: { is: 'number', min: 0, max: 400, req: true } } },
+    // v1.413.0 offline view (the OFFLINE host only): every done music and podcast row, whole; the page REPLACES its view. A bad row is
+    // dropped, never the snapshot (the array rule above); data must be 1.
+    librarySnapshot: { fields: { data: { eq: 1, req: true }, items: { is: 'array', req: true, max: 10000, items: { is: 'object', props: libraryRowFields() } }, storage: { is: 'object', req: true, props: libraryStorageFields() } } },
   };
 
   function fieldOk(spec, v) {
@@ -367,6 +419,7 @@
         }
         if (type === 'video.surface' && f.layer === 'above' && f.space !== 'viewport') { warn("layer 'above' needs space 'viewport'", type); return false; } // v1.401.0: the pairing native enforces
         if (type === 'audio.load' && !audioQueueOk(f.queue)) { warn('an Item breaks the src / artworkSrc / radioSeed rules', type); return false; } // v1.398.0 (V4)
+        if (type === 'prefs.mirror' && !mirrorValuesOk(f.values)) { warn('a key or value breaks the mirror rules', type); return false; } // v1.413.0
         if (type === 'nav.bar' && !navBarImagesOk(f.items)) { warn('an imageUrl is not a same-origin path', type); return false; } // v1.405.0
         var msg = pick(def.fields, f);
         msg.v = 1;
@@ -418,8 +471,18 @@
         appInfo = { name: a.name, version: a.version, build: typeof a.build === 'string' && /^[A-Za-z0-9._-]{1,32}$/.test(a.build) ? a.build : null };
       }
     } catch (_) { appInfo = null; }
+    // v1.413.0: the offline page's mirrored preferences (host.offlinePrefs), only string values of mirrored keys.
+    var offlinePrefs = {};
+    try {
+      var op = raw && raw.offlinePrefs;
+      if (op && typeof op === 'object') {
+        for (var ok2 in op) { if (Object.prototype.hasOwnProperty.call(op, ok2) && MIRROR_KEYS.indexOf(ok2) >= 0 && typeof op[ok2] === 'string' && op[ok2].length <= MIRROR_MAX_VALUE) offlinePrefs[ok2] = op[ok2]; }
+      }
+    } catch (_) { offlinePrefs = {}; }
     var host = {
       present: present,
+      offlinePrefs: offlinePrefs,
+      mirrorKeys: MIRROR_KEYS.slice(),
       bridge: present ? 1 : 0,
       app: appInfo,
       has: has,
@@ -442,7 +505,7 @@
     return host;
   }
 
-  var api = { create: create, MESSAGES: MESSAGES, EVENTS: EVENTS, CAPABILITIES: CAPABILITIES, DOWNLOAD_KINDS: DOWNLOAD_KINDS, DOWNLOAD_ITEM_KINDS: DOWNLOAD_ITEM_KINDS, DOWNLOAD_STATES: DOWNLOAD_STATES, DOWNLOAD_ERRORS: DOWNLOAD_ERRORS, AUDIO_KINDS: AUDIO_KINDS, AUDIO_PROGRESS_ROUTES: AUDIO_PROGRESS_ROUTES, AUDIO_ART_PREFIXES: AUDIO_ART_PREFIXES, audioItemOk: audioItemOk, AUDIO_STATES: AUDIO_STATES, AUDIO_ERRORS: AUDIO_ERRORS, AUDIO_SLEEP_MODES: AUDIO_SLEEP_MODES, AUDIO_QUEUE_MAX: AUDIO_QUEUE_MAX, SURFACE_SPACES: SURFACE_SPACES, SURFACE_FITS: SURFACE_FITS, SURFACE_LAYERS: SURFACE_LAYERS, sameOriginPath: sameOriginPath, NAV_BAR_MAX_ITEMS: NAV_BAR_MAX_ITEMS };
+  var api = { create: create, MIRROR_KEYS: MIRROR_KEYS, mirrorValuesOk: mirrorValuesOk, MESSAGES: MESSAGES, EVENTS: EVENTS, CAPABILITIES: CAPABILITIES, DOWNLOAD_KINDS: DOWNLOAD_KINDS, DOWNLOAD_ITEM_KINDS: DOWNLOAD_ITEM_KINDS, DOWNLOAD_STATES: DOWNLOAD_STATES, DOWNLOAD_ERRORS: DOWNLOAD_ERRORS, AUDIO_KINDS: AUDIO_KINDS, AUDIO_PROGRESS_ROUTES: AUDIO_PROGRESS_ROUTES, AUDIO_ART_PREFIXES: AUDIO_ART_PREFIXES, audioItemOk: audioItemOk, AUDIO_STATES: AUDIO_STATES, AUDIO_ERRORS: AUDIO_ERRORS, AUDIO_SLEEP_MODES: AUDIO_SLEEP_MODES, AUDIO_QUEUE_MAX: AUDIO_QUEUE_MAX, SURFACE_SPACES: SURFACE_SPACES, SURFACE_FITS: SURFACE_FITS, SURFACE_LAYERS: SURFACE_LAYERS, sameOriginPath: sameOriginPath, NAV_BAR_MAX_ITEMS: NAV_BAR_MAX_ITEMS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root && root.document) {
     root.FileTube = root.FileTube || {};

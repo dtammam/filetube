@@ -3,11 +3,11 @@ plan: offline-view
 harness: v2 · full (moves the bridge trust boundary)
 branch: plan/offline-view
 anchor: spec
-status: Draft (design ruled by Dean 2026-12-02; spike next)
-next: the spike (step 0), then phase 1
+status: Shipped v1.413.0
+next: the review gate on both Phase 1 branches (FileTube v1.413.0, iOS v0.21.0), then Dean's device checks (docs/DEVICE-CHECKS.md), then Phase 2
 design: Rulings approved by Dean 2026-12-02 (AskUserQuestion): see Dean's rulings
 gate: pending
-builder: tbd
+builder: Sonnet subagents under the FileTube Root
 ---
 
 # Offline that looks like FileTube (a cached web view)
@@ -418,3 +418,59 @@ and the app keeps the native screen, so the app can ship first.
 ## Gate
 
 pending
+
+## The spike results (2026-12-02, simulator only)
+
+Branches `spike/offline-view` in both repos (reference only, never merged); the iOS results doc is `results/2026-12-02-offline-spike-sim.md` in the filetube-ios repo.
+S1 cache, S2 serve offline, S3 catalogue over the bridge, S4 play through FileTube's player, S6 resume and progress, S7 boundary: PASS on the simulator
+(bundle 1,838,504 bytes in 14 files, fetched and verified in 0.05 to 0.1 s; the offline page up 331 ms after the web view was created; `localStorage` on
+`filetube-offline://app` persists across launches; 2 `/api` attempts by `player.js` and `native-audio.js` for a music load, none by common.js, which was not
+loaded). S5 (lock screen, background) is device-only. Six findings changed the design:
+
+1. `player.js` reads `formatDuration`, `clampPositionState` and `resolveAudioArtUrl` as globals from `common.js`. Built: `public/js/player-support.js`.
+2. The native-bridge.md sentence "native looks its own catalogue up" was never built; the engine's resolver was token-only. Built: a local-first resolver for
+   sessions loaded from the OFFLINE page only (the server page streams as before); native-bridge.md corrected.
+3. Music's smart-resume restarts any track under 10 minutes and needs a duration. Built: native backfills the duration from the engine; the rule stays and is
+   stated in the device checks.
+4. Every `public/*.html` is a shell to the census tests. Built: an explicit exemption list (`test/helpers/shell-census.js`), no inline script on the page.
+5. The server view's policy handed an unknown scheme from a subframe to iOS. Built: the offline scheme is cancelled in every frame and an unknown subframe
+   scheme is cancelled (iOS).
+6. Every offline path (not only media and art) passes the same origin guards (iOS).
+
+## Phase 1 build notes (v1.413.0, differences from the design above)
+
+- The entry is `public/offline-view.html` (not `offline.html`: a lock test keeps that name deleted forever for the removed v1.26.4 offline worker page).
+- `prefs.mirror` and `host.offlinePrefs` (D7) are in Phase 1 (Dean's rulings 3 and the scope list): the mirror is announced by the new capability
+  `offlineView`, which the app announces only while its "Offline view (beta)" setting is on, so with the setting off the online pages send nothing new.
+- The page carries music.html's player template inline (the census tests see a first-class shell), minus the fullscreen button and the picture-in-picture row, with the cog from the icon registry; a test holds it equal to music.html's. `scripts/ui-lint.js` skips only that template block for this one page (the lint:ui ratchet never lets a new page add counted debt, and the markup is the existing player's, not new UI).
+- The player seam is two reads: `readSavedProgress` in `player.js` (`FileTube.data.progressFor` when it exists, else the same fetch) and the Up-next queue
+  in `native-audio.js` (`FileTube.data.noServerQueue`). Only `offline-data.js` defines `FileTube.data`, so online pages are byte-identical in behaviour.
+- Remaining phases unchanged: Phase 2 Pocket and the chosen skin; Phase 3 video. Manage downloads (remove, storage) shipped in Phase 1 by Dean's scope.
+
+Gate: APPROVED r1 @4f65194f+ios@bc20845 - security-brief (W1 offline origin shares one persistent website data store across servers; W2 bundle fetch reads unbounded bodies; W3 WebRTC not covered by CSP connect-src (suspicion); S1 unbounded type string in public logs; S2 NativeAudioHost 401/503 recovery not guarded by offlineSession; S3 style-src unsafe-inline; no CRITICAL or HIGH)
+Gate: CHANGES r1 @4f65194f+ios@bc20845 - qa (0 CRITICAL, 7 WARNING, 6 SUGGESTION; W1 iOS bundle SHA-256 checks unbound, same-size corruption stays green; W2 no test that every common.js shell loads player-support.js; W3 offline page shows "Nothing downloaded" before the first snapshot; W4 &mdash; in new offline-view.html; W5 device checklist cites a TestFlight Web Inspector and log lines that do not exist; W6 player-support.js cites a test that does not exist; W7 no phone-size coverage of the new page; S1 off path not exactly 0.20.3 for subframe schemes; S2 done-row guard unbound; S3 tautological assert; S4 search-history-api flake; S5 off switch clears one origin only; S6 sim evidence at 121514a5)
+Gate: CHANGES r1 @4f65194f+ios@bc20845 - adversary (0C 3W 5S; W1 CSP header only on text/html: svg and xhtml bundle files are served as documents with no CSP, so connect-src none is not structural; W2 offline page audio intents drive a server-loaded queue: network URLs from the offline view, and opening it does not end a server session; W3 bundle download hash check unbound by tests (size-only corruption fixture, mutant survives); S1 a swap mid-session serves files of two bundle versions to one page; S2 manifest accepts manifest.json and dot segments, the stored manifest overwrites that file and the next launch deletes the bundle; S3 serveRow done-state guard unbound by tests; S4 offline-data kind filter unbound and player-support.js cites a test file that does not exist; S5 unbounded body read on bundle fetch, read only, same as security W2)
+
+## Gate r1 follow-ups (FileTube side)
+
+- Layout measured at 320, 390 and 430 px wide, light and dark (headless Chromium, the real page with a fake host and an 8-row snapshot incl. a very long title): the first run found a horizontal overflow (page scroll width 624 at every width, from the nowrap row button) and 7 row buttons 19 px tall; fixed (wrapping row text, 48 px minimum row height, stacked title and time). Final: scroll width equals the viewport width in all six cases, no element overflows, no button under 32 px. Screenshots: scratchpad geo-offline-*.png (not committed).
+- No blank-then-pop: before the first snapshot a reserved-space skeleton shows and "Nothing downloaded" stays hidden; bound by offline-page.test.js.
+- The transcode overlay (video only) and its em dash are gone from the offline template; offline-bundle.test.js holds the rest equal to music.html.
+- player-support.js load order is censused over every shell (player-support-census.test.js).
+
+Gate: APPROVED r2 @09045fb7+ios@0c02f5c - security-brief (W1 W2 W3 S1 S2 and the adversary W1 W2 verified fixed; S3 unsafe-inline unchanged, accepted; new S4 data-store removal swallows errors with try? and is unlogged; S5 per-byte async read is slow for the 3 MB bundle; no CRITICAL or HIGH)
+Gate: APPROVED r2 @09045fb7+ios@0c02f5c - qa (0 CRITICAL, 0 WARNING, 3 SUGGESTION; all 7 r1 warnings and 6 r1 suggestions verified fixed by mutation; FileTube 13641 tests 13616 pass 15 fail all in the known local set; iOS 714 tests 713 pass 1 fail (OfflinePlayerTests AVPlayer timing, passes alone 2 of 2); S1 new Swift 6 warning at OfflineBundleStore.swift:242 where the results doc says none; S2 offline page still not in the geometry scene matrix, measured by hand at 320/390/430 light and dark with no overflow; S3 skeleton never clears if no librarySnapshot arrives)
+Gate: CHANGES r2 @09045fb7+ios@0c02f5c - adversary (0C 1W 4S; r1 W1-W3 S1-S5 fixed and bound, P1 P3 P5 P6 now hold, IM7 IM12 M10 killed; W1 stopServerSession skips a server load still waiting for its token (state idle, queue empty), which then plays a network URL under the offline view while offline intents are dropped; S1 the streamed byte cap and the Content-Length pre-check call site are unbound (both mutants survive); S2 the WebRTC test checks the script text only (dropping RTCPeerConnection survives) although the script works on the simulator; S3 prefs.mirror replace-not-merge is unbound; S4 OfflineBundleStore.removeAll(for:) is now dead code whose comment says a server change calls it)
+Gate: APPROVED r3 @09045fb7+ios@1e86e2d - security-brief (r2 S4 verified fixed; stopServerSession now always cancels a pending server load, no token use or network in the cancel path; bounded() refactor keeps the same cap, RefuseRedirects and session settings; new log text carries only the WebKit error description; no new findings; no CRITICAL or HIGH)
+Gate: APPROVED r3 @09045fb7+ios@1e86e2d - adversary (0C 0W 1S; r2 W1 fixed: P7 now holds and reverting the guard (K1) or dropping the cancel (K2) or the stop (K3) is killed; S1 S2 bound (J10 J11 J13 killed); S4 removeAll deleted; my r2 S3 was wrong, OfflinePrefsStoreTests already bound replace-not-merge at 0c02f5c and kills J15, I had left that suite out of my run; S1 new: the host wiring forMainFrameOnly false for the hardening script is unbound (flipping it to true survives, the WebRTC tests build their own configuration), suggest asserting it on OfflineWebHost.webView or probing that view)
+Gate: CHANGES r3 @09045fb7+ios@1e86e2d - qa (0 CRITICAL, 1 WARNING, 1 SUGGESTION; W1 the r2 fix for a server audio.load still waiting on its token is unbound: OfflineHostTests.aServerLoadStillWaitingForItsTokenNeverPlays... stays green with stopServerSession a total no-op, so the test never exercises a pending load; S1 full run 718 of 719, the one failure OfflinePlayerTests.playingWritesPositionsAndFollowsTheAlbum (AVPlayer timing, passes alone 2 of 2); Swift 6 warning at OfflineBundleStore gone, Store and generic Release builds succeed, 14 of 14 versions, bounded-read, WebRTC, prefs-replace and cleanup mutations all red)
+Gate: APPROVED r4 @09045fb7+ios@48bf5a8 - security-brief (delta is tests, docs and NativeAudioHost.pendingLoad private to private(set), a read-only exposure with no new write path; nothing on the reviewed surfaces changed; no findings; no CRITICAL or HIGH)
+Gate: APPROVED r4 @09045fb7+ios@48bf5a8 - adversary (0C 0W 0S; delta read: the only app change is NativeAudioHost.pendingLoad private(set), the rest is tests and docs; baseline 101 of 101 incl. the new control; K2 no cancel killed deterministically by the pendingLoad nil assert, K1 old guard killed, K3 no stop killed by 2, K4 forMainFrameOnly true now killed by the host assert; r3 S1 bound, nothing open)
+Gate: APPROVED r4 @09045fb7+ios@48bf5a8 - qa (0 CRITICAL, 0 WARNING, 1 SUGGESTION; r3 W1 fixed: both mutants (delete cancelPendingLoad, stopServerSession no-op) fail the latch-driven test 3 of 3 each, the control case and 3 unmutated OfflineHostTests runs pass; full iOS run 719 of 720, the one failure OfflineMainDocumentMeasureTests (real WKWebView, 24 s under load) passes alone 3 of 3; S1 that test and OfflinePlayerTests flake under full-suite load, consider a longer poll window)
+
+## Close-out
+Phase 1 shipped in v1.413.0 (with filetube-ios v0.21.0) behind the app setting "Offline view (beta)", off by default. Phases 2 (Pocket and skins) and 3 (video) stay open in ROADMAP.md as their own work. Bookkeeping after approval, no re-check per RELEASING.md; `git diff --name-only 09045fb7..HEAD` before this commit:
+```
+docs/exec-plans/active/2026-12-02-offline-view.md
+```
+- Follow-up: code comments in lib/offline/bundle-files.js, lib/offline/bundle.js, public/js/host-adapter.js, public/js/player-support.js and public/offline-view.html still cite the active/ path (left to keep this close-out bookkeeping-only).

@@ -40,6 +40,8 @@ const EXPECTED_REACHABLE = [
   'GET /api/subtitles/:id',
   'GET /api/offline/manifest',
   'GET /api/offline/file/:kind/:id',
+  'GET /api/offline/bundle', // v1.413.0 offline view: the manifest (device token ONLY, the route refuses a cookie session)
+  'GET /api/offline/bundle/file/:sha256',
   'POST /api/offline/status',
   'POST /api/offline/progress',
   'POST /api/pages', // v1.395.0 Pages: the app's "Save to Pages" share action (D-AUTH)

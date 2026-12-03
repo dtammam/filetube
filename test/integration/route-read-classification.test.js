@@ -148,6 +148,8 @@ const READ = {
   '/api/users/:id/restrictions': 'ADMIN',
   '/api/users/:id/devices': 'ADMIN', // v1.387.0 offline D1: a user's paired phones (name, platform, dates - never the token or its hash); requireAdmin; proven in device-tokens.test.js
   '/api/devices': 'OWN_STATE', // v1.387.0 offline D1: the caller's own paired phones (cookie only; a device token is 403); never the token or its hash; proven in device-tokens.test.js
+  '/api/offline/bundle': 'NO_CONTENT', // v1.413.0 offline view: the manifest of static code files from public/ (no library or user data); device token ONLY; proven in offline-bundle.test.js
+  '/api/offline/bundle/file/:sha256': 'NO_CONTENT', // v1.413.0: one of those files by its hash; same
   '/api/offline/manifest': 'GATED', // v1.387.0 offline D2: every item through its kind's visibility wrapper; a hidden or missing single item is a neutral 404, an album / season omits hidden members; proven in offline-manifest.test.js
   '/api/offline/file/:kind/:id': 'GATED', // v1.387.0 offline D3: the bytes the iOS rule picks, gated like the matching byte route (404 hidden); proven in offline-manifest.test.js
   '/api/videos': 'GATED',

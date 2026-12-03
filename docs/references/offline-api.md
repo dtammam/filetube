@@ -254,3 +254,30 @@ Revocation is live for the token's open streams too: a device removed, "Remove a
 a delete ENDS any byte request the media token has open at that moment (the stream closes short), like a device-token
 download. Expiry does not cut an open stream (the token was checked when the request started; a 6 h stream is a
 `Range` request's lifetime, not the token's). The token is never written to a log line (`mt=[redacted]`).
+
+## 9. The offline bundle (v1.413.0)
+
+The offline page the app saves ([native-bridge.md](native-bridge.md) section 7). DEVICE TOKEN ONLY (`Authorization: Bearer ftd_...`): a cookie
+session, a media token and a shortcut token answer `403 { "error": "not available to devices" }`, so a browser never reaches them. Both are listed
+in the device scope (lib/auth/device-scope.js).
+
+`GET /api/offline/bundle` returns the manifest, `Cache-Control: no-store`, `ETag` = the bundle id (a matching `If-None-Match` answers `304`):
+
+```json
+{ "bundle": 1, "id": "<sha256 of the sorted path:sha256 lines>", "version": "1.413.0", "bridge": { "min": 1, "max": 1 }, "data": 1,
+  "entry": "offline-view.html", "files": [ { "path": "js/player.js", "sha256": "<hex>", "bytes": 689454, "mime": "text/javascript; charset=utf-8" } ],
+  "totalBytes": 1950000 }
+```
+
+`bridge` is the range of bridge contract versions the page speaks and `data` the `librarySnapshot` data version it reads: the app refuses a bundle whose
+range excludes its own and keeps the native Downloads screen. Paths are relative, `[a-z0-9._/-]` only, no `..`, no leading `/`. The app refuses a
+manifest with more than 64 files, a total over 8 MiB, an entry that is not listed, or a bad path or hash. The server builds the manifest once at startup from
+`lib/offline/bundle-files.js` (an explicit list, never a glob) and keeps it in memory; `test/unit/offline-bundle.test.js` binds the list to the page's own
+tags, the 3 MB target and the cap, and prints the total.
+
+`GET /api/offline/bundle/file/<sha256>` returns one listed file by its hash, `Cache-Control: private, max-age=31536000, immutable`, `Content-Type`
+from the manifest. Content-addressed: an unchanged file is never fetched twice across versions. An unknown or malformed hash is `404`.
+
+The app fetches the manifest after each successful load of the server's page (a `304` when nothing changed), then any file it does not hold, checks every file's size
+and SHA-256 as it is written, and swaps the whole set in atomically (the previous bundle stays until the next swap).
+

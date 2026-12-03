@@ -565,7 +565,7 @@
 - [ ] **The iOS app (filetube-ios): a host for the web UI** _(Dean, 2026-10-11: committed long-term)_ - decision record docs/references/ios-host.md; contract docs/references/native-bridge.md + native-bridge.v1.schema.json. Spin one: the web half (docs/exec-plans/completed/2026-10-11-native-bridge-web.md) and the Mac spike (docs/references/ios-spike-1.md). Later steps, each its own plan: a native audio engine (only if the in-app web player still has gaps), a native Downloads page (offline), APNs push, widgets, the share sheet, CarPlay, an App Store build.
 - [ ] **Pocket: a black top edge cut like the top of a real iPod** _(Dean, 2026-10-11/12, via the FileTube Root; after offline playback)_ - web only (the Pocket skin's own drawing); no bridge change.
 - [ ] **Pocket hold switch** _(Dean, 2026-10-11/12, via the FileTube Root; after offline playback)_ - while it is on, a transparent layer swallows every touch except the switch itself (pocket play; works in the PWA too). In the app it also asks iOS to defer the edge swipes through an add-only contract addition (e.g. `systemGestures.defer` / `systemGestures.restore`), released on navigation like `statusBar` (native-bridge.md section 6).
-- [ ] **Offline that looks like FileTube (spike, then C, then B)** _(design: [docs/exec-plans/active/2026-12-02-offline-view.md](docs/exec-plans/active/2026-12-02-offline-view.md); Dean, 2026-12-02: a cached web view, a server-published offline page the app saves when online, instead of a copy bundled in the app)_ _(Dean, 2026-10-12; he rarely uses offline, so not urgent)_ - today the no-network experience is the app's plain iOS Downloads screen and player. B (the destination): the app bundles FileTube's own web pages and player and serves them, with the downloaded files and a local download list, from its local scheme, so offline IS FileTube (Pocket, skins, the library pages). C first, as B's first slice (nothing wasted): keep the native Downloads list, play through FileTube's bundled player and Pocket. Step 0 is a small joint spike with the iOS Root: FileTube's player running from the app's local address, offline, with lock-screen controls. Needs on the FileTube side an offline data mode (the phone's catalogue instead of the server) and a plan for the bundled copy's version drift.
+- [ ] **Offline that looks like FileTube (PHASE 1 SHIPPED v1.413.0 behind the app's "Offline view (beta)" setting; Phase 2 Pocket and skins, Phase 3 video remain; device checks owed)** _(design: [docs/exec-plans/completed/2026-12-02-offline-view.md](docs/exec-plans/completed/2026-12-02-offline-view.md); Dean, 2026-12-02: a cached web view, a server-published offline page the app saves when online, instead of a copy bundled in the app)_ _(Dean, 2026-10-12; he rarely uses offline, so not urgent)_ - today the no-network experience is the app's plain iOS Downloads screen and player. B (the destination): the app bundles FileTube's own web pages and player and serves them, with the downloaded files and a local download list, from its local scheme, so offline IS FileTube (Pocket, skins, the library pages). C first, as B's first slice (nothing wasted): keep the native Downloads list, play through FileTube's bundled player and Pocket. Step 0 is a small joint spike with the iOS Root: FileTube's player running from the app's local address, offline, with lock-screen controls. Needs on the FileTube side an offline data mode (the phone's catalogue instead of the server) and a plan for the bundled copy's version drift.
 - [x] **Feed reels and speed (moved out of v1.382.0 by Dean, 2026-10-10)** **Shipped v1.383.0 (2026-10-11).** - auto-advance, the
   next card started at a quarter swipe and warmed, a way to the full item from the title, song clips, music under book cards, book
   chapters named as the book names them, Start over redrawing a book card. Plan: `docs/exec-plans/completed/2026-10-10-feed-reels.md`.
@@ -1006,6 +1006,31 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 - [x] **yt-dlp prune/mount-loss deep redesign** (#10) — ✅ PARTIALLY CLOSED v1.33.0: Dean's Option C shipped globally (`detectVanishedRoots` — empty-but-present mountpoint = unmount signature, protect don't reap; escape hatch = remove the folder from Settings). Cases 2–3 (changed download-dir orphaning, disabled+transient unmount) remain in the tracker. — treat "a root's entire content vanished at once" as an unmount signature globally so an empty-but-present mountpoint can't reap library entries/watch-progress.
 
 ## Shipped
+
+### v1.413.0 - Offline view, phase 1: music and podcasts offline in FileTube's own page (2026-12-02)
+
+- Dean (2026-12-02): "the offline experience becomes FileTube itself", behind a setting, tested on his real phone and library. The spike
+  (simulator only, `docs/exec-plans/completed/2026-12-02-offline-view.md`) passed S1 to S4, S6 and S7; S5 (lock screen, background) is a device check.
+- A new page, `public/offline-view.html` (+ `offline-view.js`, `offline-data.js`, `offline-boot.js`, `css/offline.css`),
+  and `lib/offline/bundle.js` + `bundle-files.js`: `GET /api/offline/bundle` and `/api/offline/bundle/file/<sha256>` (device token only,
+  offline-api.md section 9). 18 files, about 1.95 MB; the page runs FileTube's real `player.js` and `native-audio.js`, calls no `/api` (CSP
+  `connect-src 'none'`) and plays through the app's native engine. The music tab groups by album with the phone's artwork, the podcasts tab by
+  show, a Storage tab shows used, free and the cap with a two-tap remove, and "Try the server again" goes back to the server.
+- Bridge (add-only, schema `x-revision` 2): the offline host (`library.subscribe` / `unsubscribe`, `offline.goOnline`, the `librarySnapshot` event,
+  `host.offlinePrefs`, capability `offlineLibrary`) and `prefs.mirror` (capability `offlineView`, sent only while the app's "Offline view (beta)"
+  setting is on). Every type carries an `x-hosts` annotation; the offline host accepts only its own narrow table (native-bridge.md section 7).
+- The six spike findings: (1) `formatDuration`, `clampPositionState` and `resolveAudioArtUrl` moved out of `common.js` into `public/js/player-support.js`
+  (loaded first on every shell), so the offline page runs the real player with no common.js and no shim; (2) native-bridge.md corrected: the engine's
+  local-first resolver was never built for the server page, and in 0.21.0 it applies only to offline-page sessions; (3) native backfills a track's
+  duration from the engine so resume works for tracks the server could not probe (music under 10 minutes still restarts, as online); (4) the census
+  tests take an explicit exemption list (`test/helpers/shell-census.js`) instead of bumped counts, and the page has no inline script; (5) the
+  server web view cancels the offline scheme in every frame and an unknown scheme from a subframe is cancelled (iOS 0.21.0); (6) every offline
+  path passes the same origin guards (iOS 0.21.0).
+- Online pages unchanged: the player's saved-position read is the same fetch unless `FileTube.data` exists (only the offline page defines it);
+  with the setting off or no host, `prefs.mirror` is never sent.
+- Disclosed: videos are not in the offline view (they stay on the app's Downloads screen); Pocket and skins on the offline page are phase 2; the
+  setting takes effect after an app relaunch; `docs/DEVICE-CHECKS.md` "Offline view (v1.413.0)" lists S1 to S7 for the phone.
+  Pairs with iOS v0.21.0 (build 31). Plan: docs/exec-plans/completed/2026-12-02-offline-view.md.
 
 ### v1.412.0 - Clean up: clean a whole section, a bar that stays, a jump index (2026-12-02)
 
