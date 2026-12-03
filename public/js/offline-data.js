@@ -8,7 +8,7 @@
 // stand-in the reused modules read (enabled, state, localSrcFor, onChange, menuEntry, ...). It loads BEFORE host-adapter.js, so
 // the host is looked up lazily, never captured at load.
 (function (root) {
-  var REMOVE_KINDS = ['track', 'podcastEpisode', 'album'];
+  var REMOVE_KINDS = ['track', 'podcastEpisode', 'album', 'video', 'tvEpisode'];
   var ROW_KINDS = ['track', 'podcastEpisode', 'video', 'tvEpisode'];
   var FIRST_SNAPSHOT_WAIT_MS = 3000;
 

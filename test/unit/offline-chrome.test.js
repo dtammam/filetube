@@ -148,10 +148,7 @@ test('Storage remove: the first tap only arms the button, the second sends ONE d
   } finally { await closeLater(p); }
 });
 
-// KNOWN GAP, reported to the plan owner (offline-data.js is F2's file): REMOVE_KINDS there is ['track', 'podcastEpisode', 'album'], but the
-// schema (x-revision 3) and the Storage sheet list video and tvEpisode rows too, so their Remove taps send nothing. Flips to a plain test once
-// offline-data.js accepts video and tvEpisode.
-test('Storage remove for a video and a TV episode sends downloads.remove', { todo: 'offline-data.js REMOVE_KINDS lacks video and tvEpisode (F2)' }, async () => {
+test('Storage remove for a video and a TV episode sends downloads.remove', async () => {
   const p = boot();
   try {
     p.fake.emit(SNAP(FOUR()));
