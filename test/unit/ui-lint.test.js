@@ -576,3 +576,13 @@ test('compareRatchet admits an added skin-palette key only with the skin-art rea
   const raised = JSON.parse(JSON.stringify(base)); raised.rules['no-raw-values'][0].count = 2;
   assert.deepStrictEqual(L.compareRatchet(base, raised), ['no-raw-values: count raised: public/css/style.css|.mms-ipod-nano3-blue|--pk-c-edge 1 -> 2'], 'a raised skin count is still refused');
 });
+
+test('collectSources skips exactly the two generated offline files', () => {
+  const root = tmpDir();
+  for (const d of ['public/css', 'public/js']) fs.mkdirSync(path.join(root, d), { recursive: true });
+  const put = (f) => fs.writeFileSync(path.join(root, f), '/* x */\n');
+  for (const f of ['public/offline-view.html', 'public/js/offline-shells.js', 'public/other.html', 'public/js/other.js', 'public/js/offline-boot.js']) put(f);
+  const got = L.collectSources(root).map((s) => s.path).sort();
+  assert.deepStrictEqual(got, ['public/js/offline-boot.js', 'public/js/other.js', 'public/other.html']);
+  assert.deepStrictEqual([...L.GENERATED_OFFLINE_FILES].sort(), ['public/js/offline-shells.js', 'public/offline-view.html']);
+});

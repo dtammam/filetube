@@ -116,6 +116,11 @@ function listFiles(dir, re, recursive) {
 }
 
 /** Every file ui-lint scans, as {path (repo-relative, posix), kind, text}. */
+// The two GENERATED offline files are not linted: scripts/build-offline-shell.js derives them byte-for-byte from index.html, music.html,
+// podcasts.html and watch.html, whose debt docs/ui-exceptions.json already counts, and test/unit/offline-shell-derived.test.js holds both to
+// the generator. Linting the copies would double-count the same debt. Exactly these two paths; any other file is still linted.
+const GENERATED_OFFLINE_FILES = new Set(['public/offline-view.html', 'public/js/offline-shells.js']);
+
 function collectSources(root) {
   const rel = (p) => path.relative(root, p).split(path.sep).join('/');
   const files = [
@@ -125,7 +130,7 @@ function collectSources(root) {
     ...listFiles(path.join(root, 'public/js'), /\.js$/, false).map((p) => [p, 'js']),
     ...listFiles(path.join(root, 'lib/ytdlp/client'), /\.js$/, false).map((p) => [p, 'js']),
   ];
-  return files.map(([p, kind]) => ({ path: rel(p), kind, text: fs.readFileSync(p, 'utf8') }));
+  return files.filter(([p]) => !GENERATED_OFFLINE_FILES.has(rel(p))).map(([p, kind]) => ({ path: rel(p), kind, text: fs.readFileSync(p, 'utf8') }));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -697,12 +702,6 @@ function detectNoLegacyTokens(model, report) {
   }
 }
 
-// v1.413.0: the offline page's #player-host-template block carries the EXISTING player's <button> markup, copied from music.html (held equal to it, minus
-// a listed set of deliberate differences, by test/unit/offline-bundle.test.js), not new UI. The shells that carry the same markup each hold it as
-// counted debt in docs/ui-exceptions.json; a new page may not add to that file, so for this one page the template block is skipped here. Nothing
-// else on the page is exempt: its own header, tabs and lists are held to the rule like any shell.
-const REUSED_PLAYER_TEMPLATE_PAGES = new Set(['public/offline-view.html']);
-const withoutPlayerTemplate = (file, markup) => (REUSED_PLAYER_TEMPLATE_PAGES.has(file) ? markup.replace(/<template id="player-host-template">[\s\S]*?<\/template>/, '') : markup);
 const CONTROL_CLASS = /(?:^|-)(btn|button|row|chip|badge|pill|modal|sheet|menu|avatar|thumb|toast|backdrop|scrim)$/;
 
 function detectNoBespokeControls(model, report) {
@@ -728,7 +727,7 @@ function detectNoBespokeControls(model, report) {
       report(`${file}|<button>|${first}`, `${file}:${line(m.index)}`, `<button${m[1].slice(0, 60)}`);
     }
   };
-  for (const h of model.html) buttonTag(h.file, withoutPlayerTemplate(h.file, h.markup), h.at);
+  for (const h of model.html) buttonTag(h.file, h.markup, h.at);
   for (const v of model.js) {
     for (const u of v.units) buttonTag(v.file, u.text, () => u.line);
     const c = v.code;
@@ -1300,7 +1299,7 @@ function main(argv) {
 
 module.exports = {
   RULES, RULE_IDS, classifyValue, transitionProps, subjectOf, compoundParts, splitTop,
-  tokensInfo, collectSources, buildModel, runRule, lintTree, runCanaries,
+  tokensInfo, collectSources, GENERATED_OFFLINE_FILES, buildModel, runRule, lintTree, runCanaries,
   validateExceptions, compareDebt, compareRatchet, SKIN_ART_REASON, baselineData, main,
 };
 
