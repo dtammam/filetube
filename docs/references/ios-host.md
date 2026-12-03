@@ -164,3 +164,10 @@ only on day one; the page plays through FileTube's own player into the native en
 the saved copy fails its check. The bridge gains an offline host with its own narrow message table ([native-bridge.md](native-bridge.md) section 7).
 Plan: [offline-view](../exec-plans/completed/2026-12-02-offline-view.md).
 
+## Addendum 2026-12-03 (offline view, full): the offline page plays video (amends the 2026-12-02 addendum, which stands for what it decided)
+
+Dean (2026-12-03): the offline view is no longer music and podcasts only. A downloaded video or TV episode opens FileTube's own watch page on the offline
+page (not the native full-screen player), and the app's native picture (`nativeVideo`, the dock, picture in picture) serves it exactly as online. The bridge
+gains no message type: `video.surface`, `video.pip` and `videoPip` also cross the offline host, restricted native-side to an offline session of a done video or
+tvEpisode row ([native-bridge.md](native-bridge.md) section 7.1, schema `x-revision` 3). Subtitles are not offline. Artwork is answered by the app's scheme
+handler ([offline-api.md](offline-api.md), last section). Plan: [offline-view-full](../exec-plans/active/2026-12-03-offline-view-full.md).

@@ -281,3 +281,15 @@ from the manifest. Content-addressed: an unchanged file is never fetched twice a
 The app fetches the manifest after each successful load of the server's page (a `304` when nothing changed), then any file it does not hold, checks every file's size
 and SHA-256 as it is written, and swaps the whole set in atomically (the previous bundle stays until the next swap).
 
+### The bundle logo and the art aliases (offline view, full)
+
+The logo is a bundle FILE, not a route: the manifest lists `brand/logo-light` and `brand/logo-dark` (the server's custom logo when one is set, else the
+built-in one; `image/png`, `image/jpeg` or `image/webp`, composed by request and cached by path, size and mtime, so a changed logo is a new bundle id) and
+`GET /api/offline/bundle/file/<sha256>` serves it by hash like any other entry. The offline page sets `<img class="logo-img" src="brand/logo-<variant>">`
+from the current mode and never fetches the network. The size caps in the plan are a 7 MiB target and a 16 MiB hard cap (the "8 MiB" above is the earlier cap).
+
+Artwork has no server route and no bridge type: the app's scheme handler answers five same-origin paths on `filetube-offline://app` from the phone's own art
+(query ignored, `done` rows of this origin only, anything else is a 404): `/thumbnail/:id` (the row with that id), `/albumart/:id` (a track id),
+`/tvthumb/:id` (a tvEpisode id), `/podcastart/:subId` (the first done podcastEpisode row whose `parentId` is that subscription) and `/tvposter/:showId` (the
+first done tvEpisode row whose `parentId` is that show). These are the SAME paths the online pages build (section 6), so the online code is unchanged.
+Storyboard previews and the custom sticker have no offline source.
