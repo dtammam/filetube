@@ -474,3 +474,4 @@ native close button.
 ## Gate
 
 pending
+Gate: APPROVED r1 @4bbae528+ios@edd53c0 - security-brief (L1 a closed OfflineWebHost still dispatches during the PiP end wait (up to 2 s): an audio.load re-arms an offline session and video.surface/pip start then pass the guard; I1 the displaced server host's video.pip/video.surface are not gated on picture ownership (suspicion, unverified); I2 recordPosition carries a device-clock future at forward by 1 ms per write, not page-controllable; I3 logo stat-then-read lets a swapped file exceed LOGO_MAX_BYTES and an over-cap compose 500s, admin-only; table delta, scheme aliases, CSP and derived page, logo mimes and paths, Pocket prefs clean; no CRITICAL or HIGH)
