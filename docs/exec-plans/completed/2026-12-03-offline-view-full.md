@@ -3,10 +3,10 @@ plan: offline-view-full
 harness: v2 · full (widens the offline host's bridge table; a new offline data responder; the bundle grows and gains the logo)
 branch: plan/offline-view-full
 anchor: spec
-status: Design, Dean's rulings in; M1 M3 M6 measured (E3 re-planned); next M2 and M4 on iOS
-next: the measurement step (M1 to M6, both repos, throwaway branches); then the build waves
+status: Shipped v1.414.0
+next: merge with Dean's OK, tag v1.414.0, then Dean's device checks (docs/DEVICE-CHECKS.md v1.414.0)
 design: drafted 2026-12-03 by the designer (Opus); rulings by Dean 2026-12-03 (AskUserQuestion), see Dean's rulings
-gate: pending
+gate: APPROVED r3 @44e336fc+ios@ce82e5f by adversary, qa and security-brief
 builder: Sonnet subagents under the FileTube Root (FileTube) and the iOS Root (filetube-ios)
 ---
 
@@ -483,3 +483,28 @@ Gate: APPROVED r2 @95a48e40+ios@3dcc42a - qa (0 CRITICAL, 0 WARNING, 1 SUGGESTIO
 Gate: APPROVED r3 @44e336fc+ios@ce82e5f - security-brief (I4 verified fixed: LibrarySnapshot omits a resolvedShowId over 512 code points, never truncates; residual note: the page counts UTF-16 units, so a non-ASCII id near the limit could still drop its row, availability only; the rest of the delta is a test, a geometry test and comments; nothing else on the named surfaces changed; no CRITICAL or HIGH)
 Gate: APPROVED r3 @44e336fc+ios@ce82e5f - adversary (S5 fixed and bound (reverting the tab-allowance scoping now fails geometry-checks 1 of 32); S6 both comments now true; be3c338 does not weaken the pause check but it never bound the pause write, before or after: 1 new S, not blocking: S7 OfflinePlayerTests.playingWritesPositionsAndFollowsTheAlbum stays green with the write in pause() deleted and with writePosition using the model currentTime, because the pause lands right after a tick whose write already matches; bind it by letting the AVPlayer time move past the last write before pausing)
 Gate: APPROVED r3 @44e336fc+ios@ce82e5f - qa (0 CRITICAL, 0 WARNING, 0 SUGGESTION; r2 S7 fixed at be3c338 (pause check against the AVPlayer time at pause, 0.05 tolerance); targeted at ce82e5f: OfflinePlayerTests, LibraryFeedTests and OfflinePrefsStoreTests 28 of 28, Store and generic iOS Release builds succeed; FileTube geometry-checks 32 of 32 and VPM 61 of 61 at 44e336fc; the AVAudioPlayingTests run8 failure is in files the branch does not touch and passed alone 3 of 3 per the coordinator, not re-run by me; full suites not re-run)
+
+## Close-out
+Shipped in v1.414.0 (with filetube-ios v0.22.0) behind the app setting "Offline view (beta)", off by default. All three seats
+APPROVED r3 at 44e336fc (FileTube) + ce82e5f (iOS). Bookkeeping after approval, no re-check per RELEASING.md;
+`git diff --name-only 44e336fc..HEAD` before this commit:
+```
+docs/exec-plans/active/2026-12-03-offline-view-full.md
+```
+Suites at the approved shas: FileTube `npm test` (95a48e40, later deltas test and comments only) 13708 tests, 13684 pass, 14 fail,
+10 skipped: the known local set (NFC/NFD 4, pre-extract-audio 1, ytdlp exit-grace 7, the docs hook 1) plus podcasts-api 1042
+(a same-millisecond flake, fails about 1 in 3 alone, untouched by this branch). iOS at ce82e5f three full runs: 760/761
+(AVAudioPlayingTests.playingToTheEndOfTheFileFiresNothingAndEndsOnce, untouched by this branch, 3 of 3 alone), 761/761, 761/761.
+
+Disclosed (not fixed here):
+- The server's progress clock correction includes each request's transit time, so two events for one item in different
+  batches can order wrongly when the first batch was slower than the gap between them (rare: the app sends one flush at a
+  time and keeps the latest event per item). Only a server change removes it (follow-up).
+- Found and fixed during this work in Phase 1 code (iOS): a seek that landed after an item's end overwrote the finished
+  position, and same-millisecond writes tied on the server.
+- OfflinePlayerTests never bound the pause write itself (two mutants survive, adversary r3 S7; follow-up).
+- The page counts a showId's length in UTF-16 units, native in code points: a non-ASCII id near 512 can drop its row
+  (availability only; server ids are ASCII).
+- search-history-api (Phase 1 S4) and podcasts-api 1042 same-millisecond flakes stay open; watch.html's `&mdash;` in a
+  message hidden offline (QA r1 S6) is left at its source.
+- Not device-verified: PiP on an iPhone (simulator has none; iPad simulator only), the 1 GB video, 5 minutes locked, timings.
