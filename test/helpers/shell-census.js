@@ -8,7 +8,7 @@ const EXEMPT = {
     // The sprite is injected by the first inline <script> in <body> on every other shell. The derived offline page carries NO inline script at
     // all (its CSP is script-src 'self', so one would be blocked, structurally); its first <body> script is the external offline-boot.js,
     // which injects the sprite itself. The census test looks for the inline form, so this one rule stays exempt.
-    'icons-inline-inject': 'derived page has no inline scripts (CSP script-src self); the external offline-boot.js injects the sprite',
+    'icons-inline-inject': 'derived page has no inline scripts (CSP script-src self); the lifted public/js/offline-inline/index-3.js (not offline-boot.js) injects the sprite',
     // The dock census pins the 9 shells of the online app; the offline page carries its own #fs-stage and is checked by
     // test/unit/offline-bundle.test.js (a dedicated assertion) instead of widening the online count.
     // The boot error recorder is an inline ES5 script, first in <head>, on every other shell. The offline page cannot carry an inline script
