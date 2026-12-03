@@ -339,3 +339,19 @@ test('logo: no static file may use the reserved brand/ folder (the composer owns
   assert.ok(FILES.every((f) => !f.path.startsWith('brand/')));
   assert.ok(FILES.length + 2 <= MAX_FILES);
 });
+
+// server.js boots a whole app, so the wiring is bound by shape (the composer's behaviour is held by the logo tests above): the bundle routes get
+// a logo.uploaded that reads the per-variant mime key, gates it on CUSTOM_LOGO_TYPES and answers customLogoPath(variant); and the call sits AFTER
+// the const CUSTOM_LOGO_TYPES (registerRoutes composes the manifest eagerly, so an earlier call would read it in its temporal dead zone).
+test('logo: server.js wires the uploaded logo into the bundle routes, after the logo helpers are defined', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
+  const call = src.indexOf("require('./lib/offline/bundle').registerRoutes(app, {");
+  assert.ok(call > 0, 'registerRoutes call present');
+  assert.ok(call > src.indexOf('const CUSTOM_LOGO_TYPES = {'), 'registered after CUSTOM_LOGO_TYPES');
+  assert.ok(call > src.indexOf('function customLogoPath('), 'registered after customLogoPath');
+  const block = src.slice(call, call + 700);
+  assert.match(block, /logo:\s*\{\s*uploaded:/);
+  assert.match(block, /settingsStore\.getKey\(customLogoMimeKey\(variant\)\)/);
+  assert.match(block, /hasOwnProperty\.call\(CUSTOM_LOGO_TYPES, mime\)/);
+  assert.match(block, /path: customLogoPath\(variant\), mime/);
+});
