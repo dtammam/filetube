@@ -378,10 +378,10 @@ const vpmCell = (over) => ({
   centre: { at: [160, 300], hit: 'div.video-card', ok: true }, pocket: null, ...over,
 });
 
-test('VPM: the matrix is the plan\'s 7 sizes, and the iPod skin runs the portrait ones only (33 cells)', () => {
+test('VPM: the matrix is the plan\'s 7 sizes, and the iPod skin runs the portrait ones only (33 online cells, plus 28 for the offline page)', () => {
   assert.deepStrictEqual(VPM_SIZES, [[320, 568], [375, 667], [360, 640], [390, 844], [430, 932], [667, 375], [568, 320]]);
   const cells = vpmCells();
-  assert.strictEqual(cells.length, 33);
+  assert.strictEqual(cells.length, 61);
   assert.ok(cells.filter((c) => c.surface.pocket).every((c) => c.h > c.w));
 });
 

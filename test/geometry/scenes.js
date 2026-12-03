@@ -319,6 +319,13 @@ const VPM_SURFACES = [
   { id: 'watch', path: (FX) => '/watch.html?v=' + encodeURIComponent(FX.video), ready: '#media-player' },
   { id: 'pocket', pocket: true, portraitOnly: true, ready: '.mms-full .ip-center' },
   { id: 'setup', path: () => '/setup.html', ready: '#view-root .setup-box' },
+  // The derived offline page (public/offline-view.html, plan 2026-12-03-offline-view-full E9 follow-up 1): served by the same test server,
+  // with a fake host announcing the offline capabilities (run.js offlineHostScript) and a 12-row snapshot of all four kinds. `offline.mode`
+  // reaches the page the way the app does, through the raw host prefs. `storage` taps the Storage button and measures the open sheet.
+  { id: 'offline-home', offline: { mode: 'light' }, path: () => '/offline-view.html', ready: '#video-grid .video-card:not(.skeleton-card)' },
+  { id: 'offline-home-dark', offline: { mode: 'dark' }, path: () => '/offline-view.html', ready: '#video-grid .video-card:not(.skeleton-card)' },
+  { id: 'offline-storage', offline: { mode: 'light', storage: true }, path: () => '/offline-view.html', ready: '.ui-sheet.is-open' },
+  { id: 'offline-storage-dark', offline: { mode: 'dark', storage: true }, path: () => '/offline-view.html', ready: '.ui-sheet.is-open' },
 ];
 const vpmCellId = (surface, w, h) => 'VPM/' + surface + '/' + w + 'x' + h;
 function vpmCells() {
