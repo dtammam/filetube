@@ -13,7 +13,7 @@ builder: Sonnet subagents under the FileTube Root (FileTube) and the iOS Root (f
 # Offline view, the rest (Phases 2 and 3 together): FileTube v1.414.0 with filetube-ios v0.22.0
 
 Dean, 2026-12-03: offline, the app is "basically visually identical to the main app", limited to what is on the phone. The
-iOS half is filetube-ios `docs/exec-plans/active/2026-12-03-offline-view-full-ios.md`. Phase 1 (v1.413.0 / v0.21.0) is
+iOS half is filetube-ios's plan 2026-12-03-offline-view-full-ios.md (in that repo). Phase 1 (v1.413.0 / v0.21.0) is
 `docs/exec-plans/completed/2026-12-02-offline-view.md` (D1 to D10, rulings 1 to 5, spike and gate findings); this plan
 builds on it and changes only what it names. Everything stays behind the app setting "Offline view (beta)", off by default.
 
@@ -376,7 +376,7 @@ M4 all steps on the simulator. A fail of M4 or M5 re-opens E4 inside this releas
 
 ## Measurement results (2026-12-03, headless Chromium, spike/offline-full 85865dab, never merged)
 
-Results doc on the spike branch: `docs/exec-plans/active/2026-12-03-offline-full-measurements.md` there.
+Results doc: 2026-12-03-offline-full-measurements.md on the spike branch only (never merged).
 - M1 PASS: 0 script errors, 0 unhandled rejections, 0 CSP violations across 5 entries and 4 router flows. 45 distinct read
   routes (at the bar): 25 answered, 20 dead probes and router prefetches. Answered: shells `/`, `/music`, `/podcasts`,
   `/watch.html` (GET and HEAD); `/api/auth/me`, `config`, `settings`, `channels`, `home`, `liked`, `watch-later/ids`,
