@@ -431,6 +431,16 @@ test('VPM collect: an open .ui-scrim covering the viewport fails an online surfa
     assert.deepStrictEqual(online.covers.map((c) => c.sel), ['div.ui-scrim.is-open'], 'a stuck-open scrim is a cover on an online surface');
     assert.strictEqual(online.centre.ok, false);
     assert.ok(evalVPM({ ...online, viewRoot: { x: 0, y: 0, w: 320, h: 900 } }).failures.some((f) => /takes taps over more than half the viewport/.test(f)));
+    // portrait: a bottom tab under an open sheet must still fail on an ONLINE surface (the tab-hit allowance is the storage sheet's alone)
+    const tabDom = new JSDOM('<!doctype html><body><div id="view-root"><div class="sec">x</div></div><nav id="bottom-nav"><a class="bottom-nav-item" data-nav="home">h</a></nav><div class="ui-sheet is-open"></div></body>');
+    const td = tabDom.window.document, sheetEl = td.querySelector('.ui-sheet');
+    tabDom.window.Element.prototype.getBoundingClientRect = function () { return rect(0, 0, 100, 40); };
+    td.elementFromPoint = () => sheetEl;
+    for (const k of ['window', 'document', 'getComputedStyle', 'NodeFilter']) Object.defineProperty(globalThis, k, { value: k === 'window' ? tabDom.window : k === 'document' ? td : k === 'getComputedStyle' ? tabDom.window.getComputedStyle.bind(tabDom.window) : tabDom.window.NodeFilter, configurable: true, writable: true });
+    const tabsOnline = collectVPM({ portrait: true, pocket: false, storage: false });
+    assert.deepStrictEqual(tabsOnline.tabs.map((t) => t.self), [false], 'online: a tab hit inside an open sheet is a failure');
+    assert.strictEqual(collectVPM({ portrait: true, pocket: false, storage: true }).tabs[0].self, true, 'the storage surface allows it');
+    for (const k of ['window', 'document', 'getComputedStyle', 'NodeFilter']) Object.defineProperty(globalThis, k, { value: g[k], configurable: true, writable: true });
     const sheet = collectVPM({ portrait: false, pocket: false, storage: true });
     assert.deepStrictEqual(sheet.covers, [], 'the offline Storage sheet backdrop is allowed');
     assert.strictEqual(sheet.centre.ok, true);
