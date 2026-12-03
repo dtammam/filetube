@@ -93,8 +93,8 @@ before(async () => {
     { kind: 'video', id: 'vid1', title: 'A Video', subtitle: 'Chan', durationSec: 100, bytes: 1000, addedAt: 5000, src: '/media/video/' + 'b'.repeat(64), artworkSrc: art('video', 'vid1'), position: pos(30, 100), mime: 'video/mp4' },
     { kind: 'track', id: t1.id, title: 'First Song', subtitle: 'Spike Artist', album: 'Alpha', trackNumber: 1, discNumber: 1, durationSec: 65, bytes: 1, addedAt: 1, src: '/media/track/' + 'a'.repeat(64), artworkSrc: art('track', t1.id) },
     { kind: 'track', id: t2.id, title: 'Second Song', subtitle: 'Spike Artist', album: 'Beta', trackNumber: 1, discNumber: 1, durationSec: 65, bytes: 1, addedAt: 2, src: '/media/track/' + 'c'.repeat(64), artworkSrc: art('track', t2.id), position: pos(20, 65) },
-    { kind: 'podcastEpisode', id: epId, parentKind: 'album', parentId: subId, title: 'Ep Two', subtitle: 'The Podcast', durationSec: 200, bytes: 3, addedAt: 2000, src: '/media/podcastEpisode/' + 'd'.repeat(64), position: pos(50, 200) },
-    { kind: 'tvEpisode', id: 'ep1', parentKind: 'tvSeason', parentId: 'sh1', title: 'Pilot', subtitle: 'The Show', trackNumber: 1, durationSec: 100, bytes: 100, addedAt: 1, src: '/media/tvEpisode/' + 'e'.repeat(64), position: pos(10, 100), season: 1, episode: 1, mime: 'video/mp4' },
+    { kind: 'podcastEpisode', id: epId, showId: subId, title: 'Ep Two', subtitle: 'The Podcast', durationSec: 200, bytes: 3, addedAt: 2000, src: '/media/podcastEpisode/' + 'd'.repeat(64), position: pos(50, 200) },
+    { kind: 'tvEpisode', id: 'ep1', parentKind: 'tvSeason', parentId: 'sh1:1', showId: 'sh1', title: 'Pilot', subtitle: 'The Show', trackNumber: 1, durationSec: 100, bytes: 100, addedAt: 1, src: '/media/tvEpisode/' + 'e'.repeat(64), position: pos(10, 100), season: 1, episode: 1, mime: 'video/mp4' },
   ];
 });
 after(async () => {
@@ -238,22 +238,31 @@ test('HAND: the shells answer 200 text/html (GET) and an empty HEAD, from the de
   }
 });
 
-test('show ids come from parentId: a row with parentId sub-42 yields show id sub-42 and art /podcastart/sub-42 (TV the same with /tvposter)', async () => {
+test('show ids come from the real showId: podcast art is /podcastart/<subId>, two seasons of one show are ONE show, legacy rows fall back', async () => {
+  // Production-shaped rows: a podcastEpisode has NO parentId; a tvEpisode parentId is a SEASON id '<showId>:<season>'.
   const mkRow = (o) => Object.assign({ durationSec: 10, bytes: 1, addedAt: 1, src: '/media/x/' + 'f'.repeat(64) }, o);
-  const pod = mkRow({ kind: 'podcastEpisode', id: 'pe1', title: 'P', subtitle: 'Some Show', parentId: 'sub-42' });
-  const tv = mkRow({ kind: 'tvEpisode', id: 'te1', title: 'T', subtitle: 'Some Telly', parentId: 'tvs-7' });
-  const bare = mkRow({ kind: 'podcastEpisode', id: 'pe2', title: 'Q', subtitle: 'No Parent' });
+  const pod = mkRow({ kind: 'podcastEpisode', id: 'pe1', title: 'P', subtitle: 'Some Show', showId: 'sub-42' });
+  const legacyPod = mkRow({ kind: 'podcastEpisode', id: 'pe2', title: 'Q', subtitle: 'No Show Id' });
+  const s1 = mkRow({ kind: 'tvEpisode', id: 'te1', title: 'T1', subtitle: 'Show Nine', season: 1, episode: 1, parentKind: 'tvSeason', parentId: 'show9:1', showId: 'show9' });
+  const s2 = mkRow({ kind: 'tvEpisode', id: 'te2', title: 'T2', subtitle: 'Show Nine', season: 2, episode: 1, parentKind: 'tvSeason', parentId: 'show9:2', showId: 'show9' });
+  const legacyTv = mkRow({ kind: 'tvEpisode', id: 'te3', title: 'T3', subtitle: 'Old Telly', season: 1, episode: 1, parentKind: 'tvSeason', parentId: 'show7:1' });
   const r = responder();
-  const all = [pod, tv, bare];
+  const all = [pod, legacyPod, s1, s2, legacyTv];
   r.win.FileTube.data = { items: () => all, item: (k, id) => all.find((x) => x.kind === k && x.id === id) || null, ready: () => Promise.resolve() };
   const shows = (await r.ask('/api/podcasts/shows')).body.shows.map((s) => s.id);
   assert.ok(shows.includes('sub-42'));
   assert.strictEqual((await r.ask('/api/podcasts/shows/sub-42/episodes')).body.episodes[0].subId, 'sub-42');
-  assert.strictEqual((await r.ask('/api/tv/tvs-7')).body.id, 'tvs-7');
-  assert.strictEqual((await r.ask('/api/tv/episode/te1')).body.artUrl, '/tvposter/tvs-7');
   const grid = (await r.ask('/api/home?view=grid&filter=all')).body.items;
-  assert.strictEqual(grid.find((i) => i.id === 'pe1').subId, 'sub-42');
-  assert.strictEqual(grid.find((i) => i.id === 'te1').showId, 'tvs-7');
   assert.strictEqual('/podcastart/' + encodeURIComponent(grid.find((i) => i.id === 'pe1').subId), '/podcastart/sub-42', 'main.js builds the podcast art URL from the card subId');
-  assert.ok(shows.includes('show-no-parent'), 'a row without parentId falls back to a derived id (its art 404s)');
+  // TV: two seasons are ONE show at /api/tv/show9
+  const show9 = (await r.ask('/api/tv/show9')).body;
+  assert.strictEqual(show9.id, 'show9');
+  assert.deepStrictEqual(show9.seasons.map((x) => x.seasonNum).sort(), [1, 2], 'both seasons live under the one show');
+  assert.strictEqual((await r.ask('/api/tv/episode/te2')).body.artUrl, '/tvposter/show9');
+  assert.strictEqual(grid.find((i) => i.id === 'te1').showId, 'show9');
+  assert.strictEqual(grid.find((i) => i.id === 'te2').showId, 'show9');
+  assert.strictEqual((await r.ask('/api/tv/show9:1')).status, 404, 'a season id is not a show');
+  // legacy fallbacks: no showId
+  assert.strictEqual((await r.ask('/api/tv/show7')).body.id, 'show7', 'a legacy tvEpisode takes the show id from its season parentId');
+  assert.ok(shows.includes('show-no-show-id'), 'a legacy podcast row (no parentId, no showId) falls back to a derived id (its art 404s)');
 });

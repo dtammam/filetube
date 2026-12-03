@@ -369,7 +369,7 @@ queue (synced with the server's newer-wins rule, offline-api.md section 5), with
 message per item or container. The offline web view navigates nowhere but `filetube-offline://app`, and `connect-src 'none'` makes "the offline page never calls
 `/api`" structural. The server web view cancels `filetube-offline` in every frame.
 
-### 7.1 The offline host, full (schema `x-revision` 3, add-only; plan [offline-view-full](../exec-plans/active/2026-12-03-offline-view-full.md) E4, E5)
+### 7.1 The offline host, full (schema `x-revision` 3, add-only; plan 2026-12-03-offline-view-full E4, E5)
 
 The offline page now runs FileTube's own watch player for downloaded videos and TV episodes, so the offline table gains exactly these entries and nothing else:
 
@@ -378,7 +378,7 @@ The offline page now runs FileTube's own watch player for downloaded videos and 
 | `video.surface` (web to native) | `x-hosts` `["server"]` to `["server","offline"]` |
 | `video.pip` (web to native) | `x-hosts` `["server"]` to `["server","offline"]` |
 | `videoPip` (native to web) | `x-hosts` `["server"]` to `["server","offline"]` |
-| `libraryRow` | new optional `season`, `episode` (numbers >= 0), `chapters` (`[{ title, startSec }]`, at most 500), `mime` (string, 1..128); `discNumber` is now emitted |
+| `libraryRow` | new optional `season`, `episode` (numbers >= 0), `showId` (string, 1..512: the podcast subscription id or the TV show id from the manifest's `showId`; a podcast row has no `parentId` and a TV row's is a season id), `chapters` (`[{ title, startSec }]`, at most 500), `mime` (string, 1..128); `discNumber` is now emitted |
 | `librarySnapshot` | video and tvEpisode rows are included (a Phase 1 page ignores the new kinds and fields); `data` stays 1 |
 | `prefs.mirror` key list | adds `ft-sticker`, `ft-rate`, `ft-tray-mode`, `ft-pocket-sideways`, `ft-wheel-config`, `ft-pocket-lighting` (13 keys; the 32 key and 4096 character caps are unchanged) |
 

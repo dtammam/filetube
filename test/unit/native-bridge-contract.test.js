@@ -447,5 +447,7 @@ test('x-revision 3: video.surface, video.pip and videoPip carry the offline host
   const rowProps = Object.keys(SCHEMA.$defs.libraryRow.properties).sort();
   const adapterRow = Object.keys(EVENTS.librarySnapshot.fields.items.items.props).sort();
   assert.deepEqual(adapterRow, rowProps);
-  for (const f of ['season', 'episode', 'chapters', 'mime', 'discNumber']) assert.ok(rowProps.includes(f), f);
+  assert.deepEqual(SCHEMA.$defs.libraryRow.properties.showId, { type: 'string', minLength: 1, maxLength: 512 });
+  assert.deepEqual(EVENTS.librarySnapshot.fields.items.items.props.showId, { is: 'string', min: 1, max: 512 });
+  for (const f of ['season', 'episode', 'showId', 'chapters', 'mime', 'discNumber']) assert.ok(rowProps.includes(f), f);
 });

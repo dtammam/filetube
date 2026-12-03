@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/dtammam/filetube/docs/references/native-bridge.v1.schema.json",
   "title": "FileTube native bridge, contract v1",
-  "description": "The authority for the web UI <-> native host contract (docs/references/native-bridge.md explains it). Add-only within v1. x-revision 3 (offline view, full): video.surface, video.pip and videoPip gain the \"offline\" host (the watch player runs on the offline page; native restricts them to an offline session of a done video or tvEpisode row, see native-bridge.md); libraryRow gains optional season, episode, chapters and mime (discNumber is now emitted); librarySnapshot carries video and tvEpisode rows; prefs.mirror's key list gains the six Pocket keys. x-revision 2 (v1.413.0): the offline view (library.*, offline.goOnline, prefs.mirror, librarySnapshot, host.offlinePrefs, capabilities offlineLibrary and offlineView) and the per-type x-hosts annotation: which web view may send (web to native) or receive (native to web) the type: \"server\" = the configured server's page, \"offline\" = the app's cached offline page. A type with no x-hosts is server-only.",
+  "description": "The authority for the web UI <-> native host contract (docs/references/native-bridge.md explains it). Add-only within v1. x-revision 3 (offline view, full): video.surface, video.pip and videoPip gain the \"offline\" host (the watch player runs on the offline page; native restricts them to an offline session of a done video or tvEpisode row, see native-bridge.md); libraryRow gains optional season, episode, showId, chapters and mime (discNumber is now emitted); librarySnapshot carries video and tvEpisode rows; prefs.mirror's key list gains the six Pocket keys. x-revision 2 (v1.413.0): the offline view (library.*, offline.goOnline, prefs.mirror, librarySnapshot, host.offlinePrefs, capabilities offlineLibrary and offlineView) and the per-type x-hosts annotation: which web view may send (web to native) or receive (native to web) the type: \"server\" = the configured server's page, \"offline\" = the app's cached offline page. A type with no x-hosts is server-only.",
   "x-revision": 3,
   "$defs": {
     "host": {
@@ -136,6 +136,7 @@
         "discNumber": { "type": "number", "minimum": 0 },
         "season": { "type": "number", "minimum": 0 },
         "episode": { "type": "number", "minimum": 0 },
+        "showId": { "type": "string", "minLength": 1, "maxLength": 512 },
         "chapters": { "type": "array", "maxItems": 500, "items": { "type": "object", "required": ["title", "startSec"], "properties": { "title": { "type": "string", "maxLength": 1024 }, "startSec": { "type": "number", "minimum": 0 } } } },
         "mime": { "type": "string", "minLength": 1, "maxLength": 128 },
         "durationSec": { "type": "number", "minimum": 0 },

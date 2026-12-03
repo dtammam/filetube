@@ -43,7 +43,7 @@
   // `offlineView` is announced ONLY by the server web view while the user's "Offline view (beta)" setting is on: prefs.mirror.
   // The offline page's own mirrored preferences arrive as host.offlinePrefs (a document-start field, not an event).
   var MIRROR_KEYS = ['ft-era', 'ft-mode', 'ft-modern-mode', 'ft-icons', 'ft-music-skin', 'ft-music-shuffle', 'ft-star-ratings',
-    // x-revision 3 (offline view, full, plan docs/exec-plans/active/2026-12-03-offline-view-full.md E5): Pocket looks the same offline.
+    // x-revision 3 (offline view, full, plan 2026-12-03-offline-view-full E5): Pocket looks the same offline.
     'ft-sticker', 'ft-rate', 'ft-tray-mode', 'ft-pocket-sideways', 'ft-wheel-config', 'ft-pocket-lighting'];
   var MIRROR_MAX_KEYS = 32, MIRROR_MAX_VALUE = 4096;
   function mirrorValuesOk(values) {
@@ -67,6 +67,7 @@
       discNumber: { is: 'number', min: 0 },
       season: { is: 'number', min: 0 }, // x-revision 3: tvEpisode order
       episode: { is: 'number', min: 0 },
+      showId: { is: 'string', min: 1, max: 512 }, // x-revision 3: the podcast subscription id or the TV show id (podcast and TV rows carry no usable parentId)
       chapters: { is: 'array', max: 500, items: { is: 'object', props: { title: { is: 'string', max: 1024, req: true }, startSec: { is: 'number', min: 0, req: true } } } },
       mime: { is: 'string', min: 1, max: 128 },
       durationSec: { is: 'number', min: 0 },

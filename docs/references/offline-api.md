@@ -91,6 +91,9 @@ Each item:
 - `subtitle` is the artist (tracks), the show (podcasts, TV) or the channel (videos). `season` / `episode` only for TV;
   `album` / `trackNumber` only for tracks. `artwork` is `null` when there is none. `chapters` come from the file (videos
   and library audio; manual edits win); `subtitles` only for videos with a sidecar (TV has none today).
+- `showId` (add-only, optional): the podcast subscription id (`podcastEpisode`) or the TV show id (`tvEpisode`); absent
+  for every other kind. A podcast episode has no `parentId` on the phone and a TV episode's is a season id, so the
+  offline page uses `showId` to group shows and to reach `/podcastart/<id>` and `/tvposter/<id>`.
 - `progress` is this account's saved position (`null` when never played); `finished` is the watched / played latch
   (always `false` for music, which has no latch).
 - `file.fingerprint` is `<bytes>-<mtime ms>` of the SOURCE file, even when the file route serves a transcode: a transcode

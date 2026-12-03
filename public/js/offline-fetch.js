@@ -47,9 +47,20 @@
     function watchState(pct) { return pct >= WATCHED_PCT ? 'watched' : (pct > WATCHING_MIN_PCT ? 'watching' : 'new'); }
     var EXT_BY_MIME = { 'video/mp4': '.mp4', 'video/x-m4v': '.m4v', 'video/quicktime': '.mov', 'video/webm': '.webm', 'video/x-matroska': '.mkv', 'audio/mpeg': '.mp3', 'audio/mp4': '.m4a', 'audio/aac': '.aac', 'audio/flac': '.flac', 'audio/ogg': '.ogg', 'audio/wav': '.wav' };
     function extOf(r, dflt) { return (r.mime && EXT_BY_MIME[r.mime]) || dflt; }
-    // The show id is the row's parentId (the server's real podcast subscription id or TV show id), so /podcastart/<subId> and /tvposter/<showId> resolve.
-    // Only a row with no parentId falls back to an id derived from the subtitle: its art URL will 404 (nothing native-side knows that id).
-    function showIdOf(r) { return typeof r.parentId === 'string' && r.parentId ? r.parentId : (r.kind === 'tvEpisode' ? 'tvshow-' : 'show-') + slug(r.subtitle); }
+    // The show id is the row's showId (the server's real podcast subscription id or TV show id, added to the manifest and the
+    // librarySnapshot row), so /podcastart/<subId> and /tvposter/<showId> resolve. In production a podcastEpisode row has NO parentId and a
+    // tvEpisode parentId is a SEASON id '<showId>:<season>' (ParentKind is album or tvSeason), so a legacy tvEpisode row without showId takes
+    // the part before the last ':' of its tvSeason parentId (TV groups by show, not season). A legacy podcastEpisode row (downloaded before
+    // showId existed) has nothing native-side that names the subscription, so it falls back to an id derived from the subtitle: its
+    // art URL 404s offline until the item is re-downloaded.
+    function showIdOf(r) {
+      if (typeof r.showId === 'string' && r.showId) return r.showId;
+      if (r.kind === 'tvEpisode' && r.parentKind === 'tvSeason' && typeof r.parentId === 'string') {
+        var sep = r.parentId.lastIndexOf(':');
+        if (sep > 0) return r.parentId.slice(0, sep);
+      }
+      return (r.kind === 'tvEpisode' ? 'tvshow-' : 'show-') + slug(r.subtitle);
+    }
     function albumKeyOf(r) { return (r.subtitle || '') + '␟' + (r.album || ''); }
     function albumArtKeyOf(r) { var s = albumKeyOf(r), h = 5381; for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(16) + '00000000'; }
     function isoOf(ms) { try { return new Date(ms || 0).toISOString(); } catch (_) { return '1970-01-01T00:00:00.000Z'; } }
