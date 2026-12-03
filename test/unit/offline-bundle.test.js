@@ -272,6 +272,20 @@ test('logo: an upload replaces the banner for its variant, the other variant fal
   } finally { rig.done(); }
 });
 
+test('logo: a file swapped for an oversize one between the stat and the read is skipped (the cap is checked on the bytes read)', () => {
+  const rig = logoRig();
+  const realRead = fs.readFileSync;
+  try {
+    const small = rig.put('light', PNG(100), 'image/png');
+    fs.readFileSync = function (f, ...rest) { return f === small ? PNG(bundle.LOGO_MAX_BYTES + 10) : realRead.call(this, f, ...rest); };
+    const m = bundle.createBundle('1', { logo: rig.logo })().manifest;
+    const by = Object.fromEntries(logoEntries(m).map((f) => [f.path, f]));
+    assert.ok(by['brand/logo-light'], 'the logo falls back (to the shipped banner), never to the oversize bytes');
+    assert.ok(by['brand/logo-light'].bytes <= bundle.LOGO_MAX_BYTES);
+    assert.notStrictEqual(by['brand/logo-light'].sha256, sha(PNG(bundle.LOGO_MAX_BYTES + 10)));
+  } finally { fs.readFileSync = realRead; rig.done(); }
+});
+
 test('logo: absent means no file (neither an upload nor a readable shipped banner), and a bad mime, an empty file and an oversize file are never bundled', () => {
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'ft-pub-'));
   const rig = logoRig();
