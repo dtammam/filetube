@@ -339,7 +339,7 @@ host turns the idle timer back on and restores the brightness it remembered, and
 `display.hold` / `display.dim` it was sent; the web posts both false on `pagehide`, re-sends what Hold still wants on a persisted
 `pageshow`, and re-sends both after a hide when the page shows again (the engine's registry, beside the status bar's).
 
-## 7. The offline host (v1.413.0, contract v1, add-only; schema `x-revision` 2)
+## 7. The offline host (v1.413.0, contract v1, add-only; schema `x-revision` 2; section 7.1 is x-revision 3)
 
 The iOS app can run a SECOND web view that shows the offline page this server publishes (`public/offline-view.html`, saved by the app from
 [offline-api.md](offline-api.md) section 9 and served from its own scheme, `filetube-offline://app`) while the server is unreachable. It is behind the
@@ -351,7 +351,7 @@ schema marks every type with `x-hosts` (`"server"`, `"offline"`, or both), and a
 | Origin it accepts messages from (main frame only) | the configured server | `filetube-offline://app` |
 | Capabilities it announces | the usual set, plus `offlineView` while the setting is on | `network`, `battery`, `nativeAudio`, `offlineLibrary` |
 | Types the web may send | every type EXCEPT `library.*` and `offline.goOnline` | `host.hello`, `host.ready`, `orientation.*`, `statusBar.*`, `haptics.*`, `display.*`, `battery.*`, `network.*`, `library.subscribe` / `unsubscribe`, `audio.*`, `downloads.remove`, `offline.goOnline` |
-| Dropped and logged | `library.*`, `offline.goOnline` | everything else: `downloads.add` / `subscribe` / `unsubscribe` / `show`, `host.openServerSettings`, `nav.bar`, `video.surface`, `video.pip`, `prefs.mirror`, and every future type unless the schema marks it `offline` |
+| Dropped and logged | `library.*`, `offline.goOnline` | everything else: `downloads.add` / `subscribe` / `unsubscribe` / `show`, `host.openServerSettings`, `nav.bar`, `prefs.mirror`, and every future type (x-revision 3 moved `video.surface` and `video.pip` to the offline table, 7.1) unless the schema marks it `offline` |
 
 New types: `library.subscribe` / `library.unsubscribe` (offline), `offline.goOnline` (offline: "Try the server again"; native retries the server and swaps back
 to the server web view when it answers), `prefs.mirror { values }` (server, with `offlineView`), and the event `librarySnapshot { data: 1, items, storage }`
@@ -368,3 +368,30 @@ Native-side rules that do not trust the page: `audio.load` from the offline host
 queue (synced with the server's newer-wins rule, offline-api.md section 5), with no play counts; `downloads.remove` removes only rows of this server, one
 message per item or container. The offline web view navigates nowhere but `filetube-offline://app`, and `connect-src 'none'` makes "the offline page never calls
 `/api`" structural. The server web view cancels `filetube-offline` in every frame.
+
+### 7.1 The offline host, full (schema `x-revision` 3, add-only; plan 2026-12-03-offline-view-full E4, E5)
+
+The offline page now runs FileTube's own watch player for downloaded videos and TV episodes, so the offline table gains exactly these entries and nothing else:
+
+| Type | Change |
+|---|---|
+| `video.surface` (web to native) | `x-hosts` `["server"]` to `["server","offline"]` |
+| `video.pip` (web to native) | `x-hosts` `["server"]` to `["server","offline"]` |
+| `videoPip` (native to web) | `x-hosts` `["server"]` to `["server","offline"]` |
+| `libraryRow` | new optional `season`, `episode` (numbers >= 0), `showId` (string, 1..512: the podcast subscription id or the TV show id from the manifest's `showId`; a podcast row has no `parentId` and a TV row's is a season id), `chapters` (`[{ title, startSec }]`, at most 500), `mime` (string, 1..128); `discNumber` is now emitted |
+| `librarySnapshot` | video and tvEpisode rows are included (a Phase 1 page ignores the new kinds and fields); `data` stays 1 |
+| `prefs.mirror` key list | adds `ft-sticker`, `ft-rate`, `ft-tray-mode`, `ft-pocket-sideways`, `ft-wheel-config`, `ft-pocket-lighting` (13 keys; the 32 key and 4096 character caps are unchanged) |
+
+No new message type. The offline descriptor now announces `nativeVideoAudio`, `nativeVideo`, `nativeVideoDock`, `nativeVideoPip` (where supported), `orientation`,
+`statusBar` and `haptics`; `idleDisplay` stays unannounced. `downloads.*` except `remove`, `nav.bar`, `host.openServerSettings` and `prefs.mirror` stay server-only
+(the offline page keeps the web bottom bar, Home only, because `nav.bar` is not offered). The Pocket keys are per device and are not synced to the server;
+`prefs-sync.js` mirrors a changed write or removal of one to the phone like the seven look keys.
+
+Native-side restrictions (field level, so the offline page drives only the phone's own rows): `video.surface` from the offline host is applied only while the
+engine holds an OFFLINE session whose current item is a `done` video or tvEpisode row of this origin, otherwise it is dropped and logged; fields are validated
+exactly as on the server host, and `layer: "above"` needs `space: "viewport"` and the announced `nativeVideoDock`. `video.pip` `start` has the same
+condition and `stop` is always allowed. `videoPip` goes only to the host that owns the picture (one owner at a time; closing the offline view ends picture in
+picture). `audio.load` keeps its catalogue-only resolver. Artwork: the page keeps its usual same-origin art paths; the app answers `/thumbnail/:id`,
+`/albumart/:id`, `/tvthumb/:id`, `/podcastart/:subId` and `/tvposter/:showId` itself on `filetube-offline://app` (offline-api.md section 9), so no bridge type
+carries art.
+

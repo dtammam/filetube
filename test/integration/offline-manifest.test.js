@@ -405,6 +405,7 @@ test('podcastEpisode: a downloaded episode is the original with the show as subt
   assert.strictEqual(it.title, 'Episode One'); assert.strictEqual(it.subtitle, 'The Show'); assert.strictEqual(it.durationSec, 1800);
   assert.deepStrictEqual(it.file, { url: `/api/offline/file/podcastEpisode/${epDownloaded}`, bytes: 36, mime: 'audio/mpeg', fingerprint: fp(path.join(DATA_DIR, 'podcasts', 'Show', 'ep1.mp3')), ready: true, playable: true });
   assert.deepStrictEqual(it.artwork, { url: `/podcastart/${SUB}` });
+  assert.strictEqual(it.showId, SUB, 'add-only showId: the real podcast subscription id (a podcast row has no parentId on the phone)');
   assert.deepStrictEqual(it.progress, { positionSec: 600, durationSec: 1800, updatedAt: '2026-10-04T00:00:00.000Z' });
   assert.strictEqual(it.finished, true);
   const r = await fileOf('podcastEpisode', epDownloaded);
@@ -431,6 +432,9 @@ test('tvEpisode and tvSeason: season and episode numbers, the tv thumb, tv progr
   assert.strictEqual(e1.title, 'Hello'); assert.strictEqual(e1.subtitle, 'Kids Show'); assert.strictEqual(e1.season, 1); assert.strictEqual(e1.episode, 1);
   assert.deepStrictEqual(e1.file, { url: '/api/offline/file/tvEpisode/e1', bytes: 36, mime: 'video/mp4', fingerprint: fp(path.join(DATA_DIR, 'tv', 'Kids Show', 'Season 1', 'Kids Show S01E01 - Hello.mp4')), ready: true, playable: true });
   assert.deepStrictEqual(e1.artwork, { url: '/tvthumb/e1' });
+  assert.strictEqual(e1.showId, SHOW_OK, 'add-only showId: the TV show id (the phone only knows the season id as parentId)');
+  const ex = (await manifest('tvEpisode', 'ex')).body.items[0];
+  assert.strictEqual(ex.showId, SHOW_OK);
   assert.deepStrictEqual(e1.progress, { positionSec: 30, durationSec: 100, updatedAt: '2026-10-05T00:00:00.000Z' });
   assert.strictEqual(e1.finished, true);
   assert.deepStrictEqual(e1.subtitles, [], 'TV has no sidecar route (disclosed)');

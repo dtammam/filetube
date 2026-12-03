@@ -126,6 +126,26 @@ async function measureScene(env, scene, mutationCss, mutationJs) {
   } finally { await ctx.close(); }
 }
 
+// The offline page's fake host (VPM offline-* surfaces): the raw window.FileTubeHost the app injects at document start, announcing the offline
+// capabilities, carrying the mirrored prefs, and answering library.subscribe with a 12-row snapshot (track, podcast episode, video, tv episode).
+function offlineHostScript({ mode }) {
+  const kinds = ['track', 'podcastEpisode', 'video', 'tvEpisode'];
+  const items = [];
+  for (let i = 0; i < 12; i++) {
+    const kind = kinds[i % 4];
+    items.push({ kind, id: 'r' + i, title: 'Offline item ' + (i + 1), subtitle: kind === 'podcastEpisode' ? 'A Podcast' : kind === 'track' ? 'An Artist' : 'A Channel',
+      album: kind === 'track' ? 'An Album' : undefined, trackNumber: kind === 'track' ? i + 1 : undefined, durationSec: 200 + i * 37, bytes: 4e6 + i * 1e6, addedAt: 100 + i,
+      src: '/media/' + kind + '/' + String(i).repeat(64).slice(0, 64), artworkSrc: null, updateAvailable: false });
+  }
+  const snap = { v: 1, type: 'librarySnapshot', data: 1, items, storage: { usedBytes: 9e7, capBytes: null, freeBytes: 5e9, byKind: { track: 3e7, podcastEpisode: 2e7, video: 2.5e7, tvEpisode: 1.5e7 } } };
+  return `(() => {
+    const snap = ${JSON.stringify(snap)};
+    window.FileTubeHost = { bridge: 1, app: { name: 'filetube-ios', version: '0.22.0', build: '1' }, platform: 'ios',
+      capabilities: ['network', 'battery', 'nativeAudio', 'offlineLibrary'], offlinePrefs: { 'ft-mode': ${JSON.stringify(mode)} },
+      post(msg) { if (msg && msg.type === 'library.subscribe') setTimeout(() => window.dispatchEvent(new CustomEvent('filetube-host', { detail: snap })), 20); } };
+  })();`;
+}
+
 // ---- VPM (v1.364.0 W1): the viewport matrix ----
 // One cell = one surface at one phone size, in its own context (iOS UA, mobile, touch, DPR 2).
 // -> [{ id, measured, failures }] for every cell of scenes.js vpmCells().
@@ -139,6 +159,7 @@ async function runVPM(env, mutationCss) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
     try {
+      if (cell.surface.offline) await page.addInitScript(offlineHostScript(cell.surface.offline));
       if (cell.surface.pocket) {
         await page.goto(env.base + '/music', { waitUntil: 'networkidle', timeout: 20000 });
         await openPocket(page, 'ipod', 'phone');
@@ -146,10 +167,14 @@ async function runVPM(env, mutationCss) {
       } else {
         await page.goto(env.base + cell.surface.path(env.FX), { waitUntil: 'networkidle', timeout: 20000 });
       }
+      if (cell.surface.offline && cell.surface.offline.storage) {
+        await page.waitForSelector('#video-grid .video-card:not(.skeleton-card)', { state: 'attached', timeout: 12000 });
+        await page.click('#ov-storage-btn');
+      }
       await page.waitForSelector(cell.surface.ready, { state: 'attached', timeout: 12000 });
       await page.addStyleTag({ content: capture.FREEZE_CSS + (mutationCss || '') });
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      const data = await page.evaluate(COLLECT.VPM, { portrait: cell.portrait, pocket: !!cell.surface.pocket });
+      const data = await page.evaluate(COLLECT.VPM, { portrait: cell.portrait, pocket: !!cell.surface.pocket, storage: !!(cell.surface.offline && cell.surface.offline.storage) });
       const ev = EVALUATE.VPM(data);
       out.push({ id: cell.id, measured: `(${ev.measured.tabs} tabs, ${ev.measured.covers} covers)`, failures: ev.failures.concat(errors.map((e) => 'pageerror: ' + e)) });
     } catch (e) {

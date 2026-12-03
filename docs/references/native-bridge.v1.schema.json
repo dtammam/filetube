@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/dtammam/filetube/docs/references/native-bridge.v1.schema.json",
   "title": "FileTube native bridge, contract v1",
-  "description": "The authority for the web UI <-> native host contract (docs/references/native-bridge.md explains it). Add-only within v1. x-revision 2 (v1.413.0): the offline view (library.*, offline.goOnline, prefs.mirror, librarySnapshot, host.offlinePrefs, capabilities offlineLibrary and offlineView) and the per-type x-hosts annotation: which web view may send (web to native) or receive (native to web) the type: \"server\" = the configured server's page, \"offline\" = the app's cached offline page. A type with no x-hosts is server-only.",
-  "x-revision": 2,
+  "description": "The authority for the web UI <-> native host contract (docs/references/native-bridge.md explains it). Add-only within v1. x-revision 3 (offline view, full): video.surface, video.pip and videoPip gain the \"offline\" host (the watch player runs on the offline page; native restricts them to an offline session of a done video or tvEpisode row, see native-bridge.md); libraryRow gains optional season, episode, showId, chapters and mime (discNumber is now emitted); librarySnapshot carries video and tvEpisode rows; prefs.mirror's key list gains the six Pocket keys. x-revision 2 (v1.413.0): the offline view (library.*, offline.goOnline, prefs.mirror, librarySnapshot, host.offlinePrefs, capabilities offlineLibrary and offlineView) and the per-type x-hosts annotation: which web view may send (web to native) or receive (native to web) the type: \"server\" = the configured server's page, \"offline\" = the app's cached offline page. A type with no x-hosts is server-only.",
+  "x-revision": 3,
   "$defs": {
     "host": {
       "description": "window.FileTubeHost as injected by a native host before page scripts run.",
@@ -65,15 +65,15 @@
         { "x-hosts": ["server", "offline"], "properties": { "type": { "const": "audio.stop" } } },
         { "x-hosts": ["server", "offline"], "properties": { "type": { "const": "audio.subscribe" } } },
         { "x-hosts": ["server", "offline"], "properties": { "type": { "const": "audio.unsubscribe" } } },
-        { "x-hosts": ["server"], "properties": { "type": { "const": "video.surface" }, "rect": { "$ref": "#/$defs/surfaceRect" }, "space": { "enum": ["document", "viewport"] }, "visible": { "type": "boolean" }, "fit": { "enum": ["contain", "cover"] }, "radius": { "type": "number", "minimum": 0 }, "layer": { "$ref": "#/$defs/surfaceLayer" } }, "required": ["rect", "space", "visible", "fit", "radius"] },
-        { "x-hosts": ["server"], "description": "v1.404.0 nativeVideoPip (announced only beside nativeVideo): start or stop AVPictureInPictureController on the native player's layer. Sent from the web button's click, only under the capability and only while native owns the current video. A start while already in picture-in-picture, or a stop while not, is a no-op.", "properties": { "type": { "const": "video.pip" }, "action": { "enum": ["start", "stop"] } }, "required": ["action"] },
+        { "x-hosts": ["server", "offline"], "properties": { "type": { "const": "video.surface" }, "rect": { "$ref": "#/$defs/surfaceRect" }, "space": { "enum": ["document", "viewport"] }, "visible": { "type": "boolean" }, "fit": { "enum": ["contain", "cover"] }, "radius": { "type": "number", "minimum": 0 }, "layer": { "$ref": "#/$defs/surfaceLayer" } }, "required": ["rect", "space", "visible", "fit", "radius"] },
+        { "x-hosts": ["server", "offline"], "description": "v1.404.0 nativeVideoPip (announced only beside nativeVideo): start or stop AVPictureInPictureController on the native player's layer. Sent from the web button's click, only under the capability and only while native owns the current video. A start while already in picture-in-picture, or a stop while not, is a no-op.", "properties": { "type": { "const": "video.pip" }, "action": { "enum": ["start", "stop"] } }, "required": ["action"] },
         { "x-hosts": ["server"], "description": "v1.405.0 nativeTabBar: the native glass tab pill's items in the web bar's visible order and whether it shows. id = a bottom-bar roster id (home, liked, feed, playlists, history, podcasts, music, books, pages, downloads, theme, oneoff-download, subscriptions, settings) or an injected one (you = the account); native maps it to an SF Symbol pair (outline, .fill when active) and an unknown id to a generic symbol, never nothing. label = the accessible name (accessibility label + the long-press name). imageUrl = the account photo, a same-origin PATH only (the web refuses anything else); native accepts only '/' + a non-'/' character, resolves it against the configured server origin without percent-decoding first, refuses a result on another origin, and fetches it with the web view's session cookie, never the device token. visible = the web's ONE predicate (Modern look, phone width, nothing covering the bar: a sheet, menu, dialog, the keyboard, fullscreen, the music skin, the reader's now-playing bar); false hides the pill at once. Sent coalesced, only when it changes: after the announce, every customization, every navigation, every visibility change.", "properties": { "type": { "const": "nav.bar" }, "items": { "type": "array", "maxItems": 32, "items": { "type": "object", "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 64 }, "label": { "type": "string", "minLength": 1, "maxLength": 128 }, "active": { "type": "boolean" }, "imageUrl": { "type": "string", "minLength": 1, "maxLength": 2048 } }, "required": ["id", "label", "active"] } }, "visible": { "type": "boolean" } }, "required": ["items", "visible"] },
         { "x-hosts": ["server", "offline"], "description": "v1.408.0 idleDisplay: Hold on the Click full player (the web owns the stage clock). true while Hold keeps the phone awake (stages 1 and 2); false at stage 3 (5 min with no touch: let iOS lock), at Hold off and when the full player closes. Native sets UIApplication.isIdleTimerDisabled to on.", "properties": { "type": { "const": "display.hold" }, "on": { "type": "boolean" } }, "required": ["on"] },
         { "x-hosts": ["server", "offline"], "description": "v1.408.0 idleDisplay: Hold's dimmed stage. true entering stage 2 (30 s with no touch; stays true in stage 3); false on a wake, at Hold off and when the full player closes. Native remembers the brightness and ramps it down, asks for the lowest frame rate it can, and restores the brightness on false, on resign-active / background, on every main-frame navigation commit and when the web view goes away; on becoming active it re-applies the last display.hold / display.dim it was sent (the web re-sends both after a hide).", "properties": { "type": { "const": "display.dim" }, "on": { "type": "boolean" } }, "required": ["on"] },
         { "x-hosts": ["offline"], "description": "offline view (announced by the OFFLINE host only, capability offlineLibrary): one librarySnapshot now, a fresh full one after every catalogue change (position-only changes at most once per 5 s, others once per second). Released on navigation.", "properties": { "type": { "const": "library.subscribe" } } },
         { "x-hosts": ["offline"], "description": "offline view: stop the librarySnapshot events.", "properties": { "type": { "const": "library.unsubscribe" } } },
         { "x-hosts": ["offline"], "description": "offline view: 'Try the server again'. Native retries the server and swaps back to the server web view when it answers.", "properties": { "type": { "const": "offline.goOnline" } } },
-        { "x-hosts": ["server"], "description": "offline view (announced by the SERVER host only, capability offlineView, which native announces only while the user's 'Offline view (beta)' setting is on): the look and player preferences the offline page reads. values: at most 32 entries, keys limited to ft-era, ft-mode, ft-modern-mode, ft-icons, ft-music-skin, ft-music-shuffle, ft-star-ratings, each value a string of at most 4096 characters. Sent after the boot reconcile and on every change of a mirrored key. Native keeps them per server origin, never sends them anywhere else, and hands them to the offline page as host.offlinePrefs. A message with a bad key or value is dropped whole.", "properties": { "type": { "const": "prefs.mirror" }, "values": { "type": "object", "maxProperties": 32, "additionalProperties": { "type": "string", "maxLength": 4096 } } }, "required": ["values"] }
+        { "x-hosts": ["server"], "description": "offline view (announced by the SERVER host only, capability offlineView, which native announces only while the user's 'Offline view (beta)' setting is on): the look and player preferences the offline page reads. values: at most 32 entries, keys limited to ft-era, ft-mode, ft-modern-mode, ft-icons, ft-music-skin, ft-music-shuffle, ft-star-ratings, ft-sticker, ft-rate, ft-tray-mode, ft-pocket-sideways, ft-wheel-config, ft-pocket-lighting, each value a string of at most 4096 characters. Sent after the boot reconcile and on every change of a mirrored key. Native keeps them per server origin, never sends them anywhere else, and hands them to the offline page as host.offlinePrefs. A message with a bad key or value is dropped whole.", "properties": { "type": { "const": "prefs.mirror" }, "values": { "type": "object", "maxProperties": 32, "additionalProperties": { "type": "string", "maxLength": 4096 } } }, "required": ["values"] }
       ]
     },
     "audioItem": {
@@ -123,7 +123,7 @@
       "properties": { "mode": { "enum": ["off", "minutes", "endOfItem"] }, "endsAt": { "type": "number", "minimum": 0 } }
     },
     "libraryRow": {
-      "description": "offline view: one downloaded row in a librarySnapshot. src and artworkSrc are same-origin paths on filetube-offline://app (/media/<kind>/<stem>, /art/<kind>/<stem>); artworkSrc is absent when the row has no artwork file. durationSec is the manifest's, or the engine's once it has played the file. position is the phone's resume point (at: epoch ms).",
+      "description": "offline view: one downloaded row in a librarySnapshot (x-revision 3: video and tvEpisode rows, optional season, episode, chapters and mime). src and artworkSrc are same-origin paths on filetube-offline://app (/media/<kind>/<stem>, /art/<kind>/<stem>); artworkSrc is absent when the row has no artwork file. durationSec is the manifest's, or the engine's once it has played the file. position is the phone's resume point (at: epoch ms).",
       "type": "object",
       "required": ["kind", "id", "title", "src"],
       "properties": {
@@ -134,6 +134,11 @@
         "album": { "type": "string", "maxLength": 1024 },
         "trackNumber": { "type": "number", "minimum": 0 },
         "discNumber": { "type": "number", "minimum": 0 },
+        "season": { "type": "number", "minimum": 0 },
+        "episode": { "type": "number", "minimum": 0 },
+        "showId": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "chapters": { "type": "array", "maxItems": 500, "items": { "type": "object", "required": ["title", "startSec"], "properties": { "title": { "type": "string", "maxLength": 1024 }, "startSec": { "type": "number", "minimum": 0 } } } },
+        "mime": { "type": "string", "minLength": 1, "maxLength": 128 },
         "durationSec": { "type": "number", "minimum": 0 },
         "parentKind": { "enum": ["album", "tvSeason"] },
         "parentId": { "type": "string", "minLength": 1, "maxLength": 512 },
@@ -273,7 +278,7 @@
           "required": ["id", "error"]
         },
         {
-          "x-hosts": ["server"],
+          "x-hosts": ["server", "offline"],
           "description": "v1.404.0 nativeVideoPip: on every picture-in-picture start and stop, whoever caused it (the web's button, automatic picture-in-picture, Apple's own controls), and once at load with active false.",
           "properties": {
             "type": { "const": "videoPip" },
@@ -301,7 +306,7 @@
         },
         {
           "x-hosts": ["offline"],
-          "description": "offline view (OFFLINE host only): every done music and podcast row of the current server origin, sent whole; the web REPLACES its view with each one. data is the library data version (1). Only kind track and podcastEpisode this release (videos excluded by ruling).",
+          "description": "offline view (OFFLINE host only): every done row of the current server origin (track, podcastEpisode, video, tvEpisode), sent whole; the web REPLACES its view with each one. data is the library data version (1). A Phase 1 page ignores the video and tvEpisode rows and the new row fields.",
           "properties": {
             "type": { "const": "librarySnapshot" },
             "data": { "const": 1 },

@@ -16,7 +16,11 @@ function boot(opts = {}) {
   const w = dom.window;
   w.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
   const net = [];
-  w.fetch = (url) => { net.push(String(url)); return Promise.reject(new TypeError('offline: connect-src none')); };
+  // The REAL network fetch, recorded: offline-fetch.js replaces window.fetch before any other script runs and must never call this one
+  // (net stays empty). jsdom has no Response, so the Node one stands in for the responder's answers.
+  const realFetch = (url) => { net.push(String(url)); return Promise.reject(new TypeError('offline: connect-src none')); };
+  w.fetch = realFetch;
+  w.Response = Response;
   w.XMLHttpRequest = function () { throw new Error('offline: no xhr'); };
   w.HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };
   w.HTMLMediaElement.prototype.pause = function () {};
@@ -34,7 +38,7 @@ function boot(opts = {}) {
     w.document.head.appendChild(el);
   }
   w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
-  return { dom, w, fake, net, errors, srcs, close() { dom.window.close(); } };
+  return { dom, w, fake, net, errors, srcs, realFetch, close() { dom.window.close(); } };
 }
 
 const ROW = (over) => Object.assign({ kind: 'track', id: 't1', title: 'First Song', subtitle: 'Spike Artist', album: 'Alpha', trackNumber: 1, durationSec: 65, bytes: 1000, addedAt: 1, src: '/media/track/' + 'a'.repeat(64), artworkSrc: '/art/track/' + 'a'.repeat(64), updateAvailable: false }, over || {});

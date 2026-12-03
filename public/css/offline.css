@@ -1,20 +1,61 @@
-/* v1.413.0 offline view: the offline page's own layout (public/offline-view.html). Tokens only; the look comes from tokens.css, ui.css and
-   style.css like every shell. */
-.offline-view { padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--space-4) calc(var(--space-16) + env(safe-area-inset-bottom)); }
-.ov-header { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
-.ov-logo { font-weight: var(--fw-bold); }
-.ov-status { flex: 1; opacity: 0.7; }
-.ov-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); margin-bottom: var(--space-3); border-radius: var(--r-md); background: var(--surface-1); }
-.ov-tabs { display: flex; gap: var(--space-2); margin-bottom: var(--space-3); }
-.ov-tab[aria-selected="true"] { background: var(--surface-2); }
-.ov-empty { padding: var(--space-6) 0; opacity: 0.7; }
-.ov-group { margin: var(--space-4) 0 var(--space-1); display: flex; align-items: center; gap: var(--space-3); }
-.ov-group-title { flex: 1; font-weight: var(--fw-semibold); min-width: 0; overflow-wrap: anywhere; }
-.ov-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: var(--hairline) solid var(--outline); }
-.ov-art { width: var(--space-12); height: var(--space-12); object-fit: cover; border-radius: var(--r-md); background: var(--surface-2); flex: none; }
-.ov-item .ov-text { flex: 1; display: block; min-width: 0; min-height: var(--space-12); height: auto; text-align: left; white-space: normal; overflow-wrap: anywhere; }
-.ov-sub { opacity: 0.7; }
-.ov-storage { display: grid; gap: var(--space-2); }
-.ov-stat { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: var(--hairline) solid var(--outline); }
-.ov-skeleton { min-height: calc(var(--space-12) * 5); border-radius: var(--r-md); background: var(--surface-1); }
-.ov-item, .ov-group { min-width: 0; }
+/* Full offline view (plan 2026-12-03-offline-view-full E7). Loaded only by the derived offline-view.html; every rule is scoped to
+   html.ft-offline, so no online page is touched. Two jobs: (1) HIDE what needs the server (Dean's ruling 2: search, account menu, bell,
+   queue chrome, like, subscribe, comments, Extras actions, the sidebar and every bottom-bar tab but Home); (2) style the offline chrome
+   offline-view.js adds (the strip, the back-online banner, the Storage rows). Tokens only. `[hidden]` loses to an author display rule, so
+   a hidden control is hidden by display:none here, never by the attribute alone. */
+
+/* ---- (1) server-only controls: hidden ----
+   No !important (the display-ownership census forbids it): the `html.ft-offline` prefix out-ranks the online display rules. */
+html.ft-offline header .menu-toggle,
+html.ft-offline header .header-search,
+html.ft-offline header .header-right > :not(.modern-view-toggle):not(.modern-sort),
+html.ft-offline .card-kebab,
+html.ft-offline #select-mode-btn,
+html.ft-offline #rescan-library-btn,
+html.ft-offline #play-all-btn,
+html.ft-offline #shuffle-again-btn,
+html.ft-offline .sidebar,
+html.ft-offline .modern-avatar-bar,
+html.ft-offline #welcome-message { display: none; }
+html.ft-offline .app-container { display: block; }
+html.ft-offline .bottom-nav > :not([data-nav="home"]) { display: none; }
+
+/* the music and podcasts pages (the full players and Pocket stay): library scan, feed checks and settings, add/pin a podcast, per-row
+   like, queue and "more" menus, radio is kept (its seeds come from the phone's library) */
+html.ft-offline #music-scan-btn,
+html.ft-offline #music-actions-btn,
+html.ft-offline .music-drill-copylink,
+html.ft-offline #podcasts-check-btn,
+html.ft-offline #podcasts-settings-btn,
+html.ft-offline #podcasts-add-btn,
+html.ft-offline .podcast-show-actions,
+html.ft-offline #view-root[data-view="music"] .ui-row__actions,
+html.ft-offline #view-root[data-view="podcasts"] .ui-row__actions { display: none; }
+
+/* the watch page: like, subscribe, comments, the queue and the server-side extras */
+html.ft-offline .watch-action-bar,
+html.ft-offline #watch-actions,
+html.ft-offline .watch-channel__actions,
+html.ft-offline #subscribe-btn-mock,
+html.ft-offline .comments-section,
+html.ft-offline #queue-upnext-box,
+html.ft-offline .watch-rating,
+html.ft-offline .watch-sidebar { display: none; }
+
+/* ---- (2) the offline chrome ---- */
+.ft-offline .ov-strip { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-2) 0; }
+/* the strip belongs to Home; on the player pages it would only push the player down */
+html.ft-offline #main-content:has(> #view-root:not([data-view="home"])) > .ov-strip { display: none; }
+.ft-offline .ov-label { font-weight: var(--fw-semibold); opacity: 0.7; }
+.ft-offline .ov-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ft-offline .ov-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-2) 0; padding: var(--space-3); border-radius: var(--r-md); background: var(--surface-1); }
+.ft-offline .ov-banner[hidden] { display: none; }
+.ft-offline .ov-storage { display: grid; gap: var(--space-1); padding: 0 var(--space-4) var(--space-4); }
+.ft-offline .ov-stat { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: var(--hairline) solid var(--outline); }
+.ft-offline .ov-items { margin-top: var(--space-3); }
+.ft-offline .ov-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: var(--hairline) solid var(--outline); min-width: 0; }
+.ft-offline .ov-item__text { flex: 1; min-width: 0; }
+.ft-offline .ov-item__title { overflow-wrap: anywhere; }
+.ft-offline .ov-item__sub { opacity: 0.7; }
+.ft-offline .ov-remove { flex: none; }
+.ft-offline .ov-empty { padding: var(--space-6) 0; opacity: 0.7; }

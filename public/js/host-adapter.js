@@ -38,11 +38,13 @@
     };
   }
   var DOWNLOAD_LENIENT = { state: 'none', error: 'other' };
-  // v1.413.0 offline view (plan docs/exec-plans/active/2026-12-02-offline-view.md D3, D7). `offlineLibrary` is announced ONLY by the app's
+  // v1.413.0 offline view (plan docs/exec-plans/completed/2026-12-02-offline-view.md D3, D7). `offlineLibrary` is announced ONLY by the app's
   // offline web view (the cached offline page): library.subscribe / unsubscribe, offline.goOnline, and the librarySnapshot event.
   // `offlineView` is announced ONLY by the server web view while the user's "Offline view (beta)" setting is on: prefs.mirror.
   // The offline page's own mirrored preferences arrive as host.offlinePrefs (a document-start field, not an event).
-  var MIRROR_KEYS = ['ft-era', 'ft-mode', 'ft-modern-mode', 'ft-icons', 'ft-music-skin', 'ft-music-shuffle', 'ft-star-ratings'];
+  var MIRROR_KEYS = ['ft-era', 'ft-mode', 'ft-modern-mode', 'ft-icons', 'ft-music-skin', 'ft-music-shuffle', 'ft-star-ratings',
+    // x-revision 3 (offline view, full, plan 2026-12-03-offline-view-full E5): Pocket looks the same offline.
+    'ft-sticker', 'ft-rate', 'ft-tray-mode', 'ft-pocket-sideways', 'ft-wheel-config', 'ft-pocket-lighting'];
   var MIRROR_MAX_KEYS = 32, MIRROR_MAX_VALUE = 4096;
   function mirrorValuesOk(values) {
     if (!values || typeof values !== 'object' || Array.isArray(values)) return false;
@@ -63,6 +65,11 @@
       album: { is: 'string', max: 1024 },
       trackNumber: { is: 'number', min: 0 },
       discNumber: { is: 'number', min: 0 },
+      season: { is: 'number', min: 0 }, // x-revision 3: tvEpisode order
+      episode: { is: 'number', min: 0 },
+      showId: { is: 'string', min: 1, max: 512 }, // x-revision 3: the podcast subscription id or the TV show id (podcast and TV rows carry no usable parentId)
+      chapters: { is: 'array', max: 500, items: { is: 'object', props: { title: { is: 'string', max: 1024, req: true }, startSec: { is: 'number', min: 0, req: true } } } },
+      mime: { is: 'string', min: 1, max: 128 },
       durationSec: { is: 'number', min: 0 },
       parentKind: { enum: ['album', 'tvSeason'] },
       parentId: { is: 'string', min: 1, max: 512 },
@@ -227,6 +234,8 @@
     'audio.stop': { cap: 'nativeAudio', fields: {} },
     'audio.subscribe': { cap: 'nativeAudio', fields: {} },
     'audio.unsubscribe': { cap: 'nativeAudio', fields: {} },
+    // x-revision 3: video.surface and video.pip are also sent by the OFFLINE host (x-hosts in the schema); native applies them only for an
+    // offline session of a done video or tvEpisode row (native-bridge.md, The offline host).
     // v1.399.0 nativeVideo: the ONE new intent - where the picture goes (public/js/native-audio.js sends it, coalesced per frame).
     // v1.401.0 nativeVideoDock: `layer` rides the same intent, gated by its own capability (fieldCaps: the field, not the message).
     'video.surface': { cap: 'nativeVideo', fieldCaps: { layer: 'nativeVideoDock' }, fields: { rect: surfaceRectSpec(), space: { enum: SURFACE_SPACES.slice(), req: true }, visible: { is: 'boolean', req: true }, fit: { enum: SURFACE_FITS.slice(), req: true }, radius: { is: 'number', min: 0, req: true }, layer: { enum: SURFACE_LAYERS.slice() } } },
@@ -304,7 +313,7 @@
     // pill's height + its gap above the safe area in CSS px (safe area excluded), once after the announce and on every change.
     navTap: { fields: { id: { is: 'string', min: 1, max: 64, req: true } } },
     navBarMetrics: { fields: { height: { is: 'number', min: 0, max: 400, req: true } } },
-    // v1.413.0 offline view (the OFFLINE host only): every done music and podcast row, whole; the page REPLACES its view. A bad row is
+    // v1.413.0 offline view (the OFFLINE host only): every done row (track, podcastEpisode, video, tvEpisode), whole; the page REPLACES its view. A bad row is
     // dropped, never the snapshot (the array rule above); data must be 1.
     librarySnapshot: { fields: { data: { eq: 1, req: true }, items: { is: 'array', req: true, max: 10000, items: { is: 'object', props: libraryRowFields() } }, storage: { is: 'object', req: true, props: libraryStorageFields() } } },
   };

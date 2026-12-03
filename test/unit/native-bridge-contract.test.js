@@ -15,7 +15,7 @@ const adapterModule = require('../../public/js/host-adapter.js');
 const { installFakeHost, loadAdapter } = require('../helpers/fake-host');
 
 const SCHEMA = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'references', 'native-bridge.v1.schema.json'), 'utf8'));
-const { MESSAGES, EVENTS, CAPABILITIES } = adapterModule;
+const { MESSAGES, EVENTS, CAPABILITIES, MIRROR_KEYS } = adapterModule;
 
 // One schema branch -> { type, fields: { name: spec } } in the adapter's vocabulary.
 // A `$ref` inside this document resolves to its $defs entry (v1.387.0: downloadsSnapshot.items -> downloadItem).
@@ -431,4 +431,23 @@ test('conformance: the haptics.tick style enum agrees across schema, adapter and
   const row = doc.split('\n').find((l) => l.startsWith('| `haptics.tick`'));
   assert.ok(row, 'the doc has a haptics.tick row');
   for (const st of schemaEnum) assert.ok(row.includes("'" + st + "'"), 'the doc row names ' + st);
+});
+
+test('x-revision 3: video.surface, video.pip and videoPip carry the offline host; the prefs.mirror key list and the libraryRow fields agree across schema and adapter', () => {
+  assert.equal(SCHEMA['x-revision'], 3);
+  const out = SCHEMA.$defs.webToNative.oneOf, inn = SCHEMA.$defs.nativeToWeb.oneOf;
+  for (const t of ['video.surface', 'video.pip']) assert.deepEqual(out.find((b) => b.properties.type.const === t)['x-hosts'], ['server', 'offline'], t);
+  assert.deepEqual(inn.find((b) => b.properties.type.const === 'videoPip')['x-hosts'], ['server', 'offline']);
+  // The mirror key list lives in the prefs.mirror description: the schema's list is the adapter's, in order.
+  const desc = out.find((b) => b.properties.type.const === 'prefs.mirror').description;
+  const listed = /keys limited to ([^,][^.]*?), each value/.exec(desc)[1].split(/,\s*/);
+  assert.deepEqual(listed, MIRROR_KEYS, 'prefs.mirror keys drifted between schema and adapter');
+  for (const k of ['ft-sticker', 'ft-rate', 'ft-tray-mode', 'ft-pocket-sideways', 'ft-wheel-config', 'ft-pocket-lighting']) assert.ok(MIRROR_KEYS.includes(k), k);
+  // libraryRow: the schema's property list is the adapter's, both ways (the snapshot test above compares each spec).
+  const rowProps = Object.keys(SCHEMA.$defs.libraryRow.properties).sort();
+  const adapterRow = Object.keys(EVENTS.librarySnapshot.fields.items.items.props).sort();
+  assert.deepEqual(adapterRow, rowProps);
+  assert.deepEqual(SCHEMA.$defs.libraryRow.properties.showId, { type: 'string', minLength: 1, maxLength: 512 });
+  assert.deepEqual(EVENTS.librarySnapshot.fields.items.items.props.showId, { is: 'string', min: 1, max: 512 });
+  for (const f of ['season', 'episode', 'showId', 'chapters', 'mime', 'discNumber']) assert.ok(rowProps.includes(f), f);
 });

@@ -30,7 +30,7 @@ test('with offlineView announced: the first mirror follows the boot, and a chang
   const first = fake.of('prefs.mirror');
   assert.strictEqual(first.length >= 1, true);
   assert.strictEqual(first[first.length - 1].values['ft-era'], '2009');
-  assert.deepStrictEqual(Object.keys(first[0].values).filter((k) => !['ft-era', 'ft-mode', 'ft-modern-mode', 'ft-icons', 'ft-music-skin', 'ft-music-shuffle', 'ft-star-ratings'].includes(k)), []);
+  assert.deepStrictEqual(Object.keys(first[0].values).filter((k) => !['ft-era', 'ft-mode', 'ft-modern-mode', 'ft-icons', 'ft-music-skin', 'ft-music-shuffle', 'ft-star-ratings', 'ft-sticker', 'ft-rate', 'ft-tray-mode', 'ft-pocket-sideways', 'ft-wheel-config', 'ft-pocket-lighting'].includes(k)), []);
   const n = fake.of('prefs.mirror').length;
   w.localStorage.setItem('ft-home-feed', 'x'); // synced to the server, not mirrored to the phone
   await wait(1250);
@@ -50,4 +50,24 @@ test('setting off (no offlineView), no host, or a host without it: nothing is ev
     if (fake) assert.deepStrictEqual(fake.of('prefs.mirror'), []);
     w.close();
   }
+});
+
+test('x-revision 3: a Pocket key (per device, never synced) mirrors on a changed write and a removal, not on an equal write', async () => {
+  const { w, fake } = page(['downloads', 'offlineView']);
+  await wait(1250);
+  const n0 = fake.of('prefs.mirror').length;
+  w.localStorage.setItem('ft-tray-mode', 'open');
+  await wait(1250);
+  const a = fake.of('prefs.mirror');
+  assert.strictEqual(a.length, n0 + 1);
+  assert.strictEqual(a[a.length - 1].values['ft-tray-mode'], 'open');
+  w.localStorage.setItem('ft-tray-mode', 'open'); // equal write
+  await wait(1250);
+  assert.strictEqual(fake.of('prefs.mirror').length, n0 + 1);
+  w.localStorage.removeItem('ft-tray-mode');
+  await wait(1250);
+  const b = fake.of('prefs.mirror');
+  assert.strictEqual(b.length, n0 + 2);
+  assert.ok(!('ft-tray-mode' in b[b.length - 1].values));
+  w.close();
 });

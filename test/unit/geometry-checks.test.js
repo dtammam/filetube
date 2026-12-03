@@ -378,10 +378,10 @@ const vpmCell = (over) => ({
   centre: { at: [160, 300], hit: 'div.video-card', ok: true }, pocket: null, ...over,
 });
 
-test('VPM: the matrix is the plan\'s 7 sizes, and the iPod skin runs the portrait ones only (33 cells)', () => {
+test('VPM: the matrix is the plan\'s 7 sizes, and the iPod skin runs the portrait ones only (33 online cells, plus 28 for the offline page)', () => {
   assert.deepStrictEqual(VPM_SIZES, [[320, 568], [375, 667], [360, 640], [390, 844], [430, 932], [667, 375], [568, 320]]);
   const cells = vpmCells();
-  assert.strictEqual(cells.length, 33);
+  assert.strictEqual(cells.length, 61);
   assert.ok(cells.filter((c) => c.surface.pocket).every((c) => c.h > c.w));
 });
 
@@ -410,4 +410,41 @@ test('VPM: landscape skips the bottom-bar rows; the iPod skin checks its centre 
   assert.deepStrictEqual(evalVPM(pocket({ found: true, ok: true, hit: 'button.ip-center' })).failures, []);
   assert.ok(evalVPM(pocket({ found: false })).failures.some((f) => /VACUOUS: the iPod centre button/.test(f)));
   assert.ok(evalVPM(pocket({ found: true, ok: false, hit: 'div.ip-wheel' })).failures.some((f) => /centre button's centre hits div.ip-wheel/.test(f)));
+});
+
+// ---- gate r1 adversary S1: the open-scrim allowance is the offline Storage sheet's alone ----
+test('VPM collect: an open .ui-scrim covering the viewport fails an online surface and passes only the offline storage surfaces', () => {
+  const { JSDOM } = require('jsdom');
+  const { collectVPM } = require('../geometry/checks.js');
+  const dom = new JSDOM('<!doctype html><body><div id="view-root"><div class="sec">x</div></div><div class="ui-scrim is-open" style="position:fixed"></div></body>');
+  const { window } = dom;
+  const doc = window.document;
+  const scrim = doc.querySelector('.ui-scrim');
+  const rect = (x, y, w, h) => ({ left: x, top: y, right: x + w, bottom: y + h, width: w, height: h });
+  window.Element.prototype.getBoundingClientRect = function () { return this === scrim ? rect(0, 0, window.innerWidth, window.innerHeight) : rect(0, 0, 100, 100); };
+  doc.elementFromPoint = () => scrim;
+  const saved = {};
+  const g = { window, document: doc, getComputedStyle: window.getComputedStyle.bind(window), NodeFilter: window.NodeFilter };
+  for (const k of Object.keys(g)) { saved[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value: g[k], configurable: true, writable: true }); }
+  try {
+    const online = collectVPM({ portrait: false, pocket: false, storage: false });
+    assert.deepStrictEqual(online.covers.map((c) => c.sel), ['div.ui-scrim.is-open'], 'a stuck-open scrim is a cover on an online surface');
+    assert.strictEqual(online.centre.ok, false);
+    assert.ok(evalVPM({ ...online, viewRoot: { x: 0, y: 0, w: 320, h: 900 } }).failures.some((f) => /takes taps over more than half the viewport/.test(f)));
+    // portrait: a bottom tab under an open sheet must still fail on an ONLINE surface (the tab-hit allowance is the storage sheet's alone)
+    const tabDom = new JSDOM('<!doctype html><body><div id="view-root"><div class="sec">x</div></div><nav id="bottom-nav"><a class="bottom-nav-item" data-nav="home">h</a></nav><div class="ui-sheet is-open"></div></body>');
+    const td = tabDom.window.document, sheetEl = td.querySelector('.ui-sheet');
+    tabDom.window.Element.prototype.getBoundingClientRect = function () { return rect(0, 0, 100, 40); };
+    td.elementFromPoint = () => sheetEl;
+    for (const k of ['window', 'document', 'getComputedStyle', 'NodeFilter']) Object.defineProperty(globalThis, k, { value: k === 'window' ? tabDom.window : k === 'document' ? td : k === 'getComputedStyle' ? tabDom.window.getComputedStyle.bind(tabDom.window) : tabDom.window.NodeFilter, configurable: true, writable: true });
+    const tabsOnline = collectVPM({ portrait: true, pocket: false, storage: false });
+    assert.deepStrictEqual(tabsOnline.tabs.map((t) => t.self), [false], 'online: a tab hit inside an open sheet is a failure');
+    assert.strictEqual(collectVPM({ portrait: true, pocket: false, storage: true }).tabs[0].self, true, 'the storage surface allows it');
+    for (const k of ['window', 'document', 'getComputedStyle', 'NodeFilter']) Object.defineProperty(globalThis, k, { value: g[k], configurable: true, writable: true });
+    const sheet = collectVPM({ portrait: false, pocket: false, storage: true });
+    assert.deepStrictEqual(sheet.covers, [], 'the offline Storage sheet backdrop is allowed');
+    assert.strictEqual(sheet.centre.ok, true);
+  } finally {
+    for (const k of Object.keys(g)) { if (saved[k]) Object.defineProperty(globalThis, k, saved[k]); else delete globalThis[k]; }
+  }
 });

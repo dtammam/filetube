@@ -4779,8 +4779,6 @@ offlineRoutes.registerRoutes(app, {
   watchedPct: videoQuery.WATCHED_PCT,
   podcastPlayedRatio: 0.95, // lib/podcasts/index.js applyPodcastProgress's latch
 });
-// v1.413.0 offline view (plan D1, offline-api.md section 9): the offline page's manifest and files, device token only.
-require('./lib/offline/bundle').registerRoutes(app, { version: APP_VERSION });
 
 // The visible-episode array for the requester (the SINGLE visibility decision).
 function visibleTvEpisodes(req) {
@@ -4921,6 +4919,21 @@ app.get('/logo', (req, res) => {
     if (serveDefaultLogo(res, requested)) return;
     return res.status(404).json({ error: 'No logo available' });
   }
+});
+
+// v1.413.0 offline view (plan D1, offline-api.md section 9; full-view plan E6): the offline page's manifest and files, device token only.
+// Registered here, after the custom-logo helpers, because registerRoutes composes the manifest once at startup and `uploaded` reads
+// CUSTOM_LOGO_TYPES (a const above this line is a temporal-dead-zone read if registered earlier). `uploaded(variant)` answers the variant's own
+// upload (path + stored mime) only for an allowed mime; the bundle applies GET /logo's cross-fallback and the shipped-banner default itself.
+require('./lib/offline/bundle').registerRoutes(app, {
+  version: APP_VERSION,
+  logo: {
+    uploaded: (variant) => {
+      const stored = settingsStore.getKey(customLogoMimeKey(variant));
+      const mime = typeof stored === 'string' ? stored : '';
+      return mime && Object.prototype.hasOwnProperty.call(CUSTOM_LOGO_TYPES, mime) ? { path: customLogoPath(variant), mime } : null;
+    },
+  },
 });
 
 // Wave 7b (slice S10b): the custom-logo upload + reset moved VERBATIM to

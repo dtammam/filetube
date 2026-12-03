@@ -626,7 +626,10 @@ function collectVPM(arg) {
   const box = (r) => ({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
   const name = (el) => (!el || !el.tagName ? String(el) : el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') +
     (el.classList && el.classList.length ? '.' + Array.from(el.classList).slice(0, 3).join('.') : ''));
-  const ALLOW = '.mms-full, .ui-sheet.is-open, .ui-sheet-backdrop.is-open';
+  // .ui-scrim.is-open is the offline page's Storage sheet backdrop (ui.js openSheet); an open sheet also sits over the bottom bar by design.
+  // BOTH allowances (the scrim, and a tab hit landing inside an allowed layer) are scoped to the offline storage surfaces (`arg.storage`):
+  // on every other surface a stuck-open scrim still fails (gate r1 adversary S1).
+  const ALLOW = '.mms-full, .ui-sheet.is-open, .ui-sheet-backdrop.is-open' + (o.storage ? ', .ui-scrim.is-open' : '');
   const allowed = (el) => !!(el && el.closest && el.closest(ALLOW));
   const vr = document.getElementById('view-root');
   let first = null;
@@ -661,7 +664,7 @@ function collectVPM(arg) {
     }
     const r = t.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return { name: t.getAttribute('data-nav') || '?', box: box(r), hit: name(hit), self: !!(hit && t.contains(hit)), scrolled };
+    return { name: t.getAttribute('data-nav') || '?', box: box(r), hit: name(hit), self: !!(hit && (t.contains(hit) || (o.storage && allowed(hit)))), scrolled };
   }) : [];
   if (navShown && nav.scrollLeft !== navScroll0) nav.scrollTo({ left: navScroll0, behavior: 'instant' });
   const covers = [];
