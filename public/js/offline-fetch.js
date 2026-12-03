@@ -47,7 +47,9 @@
     function watchState(pct) { return pct >= WATCHED_PCT ? 'watched' : (pct > WATCHING_MIN_PCT ? 'watching' : 'new'); }
     var EXT_BY_MIME = { 'video/mp4': '.mp4', 'video/x-m4v': '.m4v', 'video/quicktime': '.mov', 'video/webm': '.webm', 'video/x-matroska': '.mkv', 'audio/mpeg': '.mp3', 'audio/mp4': '.m4a', 'audio/aac': '.aac', 'audio/flac': '.flac', 'audio/ogg': '.ogg', 'audio/wav': '.wav' };
     function extOf(r, dflt) { return (r.mime && EXT_BY_MIME[r.mime]) || dflt; }
-    function showIdOf(r) { return (r.kind === 'tvEpisode' ? 'tvshow-' : 'show-') + slug(r.subtitle); }
+    // The show id is the row's parentId (the server's real podcast subscription id or TV show id), so /podcastart/<subId> and /tvposter/<showId> resolve.
+    // Only a row with no parentId falls back to an id derived from the subtitle: its art URL will 404 (nothing native-side knows that id).
+    function showIdOf(r) { return typeof r.parentId === 'string' && r.parentId ? r.parentId : (r.kind === 'tvEpisode' ? 'tvshow-' : 'show-') + slug(r.subtitle); }
     function albumKeyOf(r) { return (r.subtitle || '') + '␟' + (r.album || ''); }
     function albumArtKeyOf(r) { var s = albumKeyOf(r), h = 5381; for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(16) + '00000000'; }
     function isoOf(ms) { try { return new Date(ms || 0).toISOString(); } catch (_) { return '1970-01-01T00:00:00.000Z'; } }
