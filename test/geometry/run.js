@@ -174,7 +174,7 @@ async function runVPM(env, mutationCss) {
       await page.waitForSelector(cell.surface.ready, { state: 'attached', timeout: 12000 });
       await page.addStyleTag({ content: capture.FREEZE_CSS + (mutationCss || '') });
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      const data = await page.evaluate(COLLECT.VPM, { portrait: cell.portrait, pocket: !!cell.surface.pocket });
+      const data = await page.evaluate(COLLECT.VPM, { portrait: cell.portrait, pocket: !!cell.surface.pocket, storage: !!(cell.surface.offline && cell.surface.offline.storage) });
       const ev = EVALUATE.VPM(data);
       out.push({ id: cell.id, measured: `(${ev.measured.tabs} tabs, ${ev.measured.covers} covers)`, failures: ev.failures.concat(errors.map((e) => 'pageerror: ' + e)) });
     } catch (e) {
