@@ -206,12 +206,22 @@ test('bundle paths: "." and ".." segments, empty segments and the names the app 
   assert.deepStrictEqual([...bundle.RESERVED], ['manifest.json', 'current.json', 'staging']);
 });
 
-test('offline.css keeps the layout the 320/390/430 measurement needed: wrapping row text, a 48 px minimum row, no nowrap row button, a skeleton with reserved height', () => {
+test('offline.css (derived real home): every rule is scoped to html.ft-offline, the server-only controls are display:none without !important, the strip and Storage sheet keep their sizing', () => {
   const css = fs.readFileSync(path.join(PUB, 'css', 'offline.css'), 'utf8');
-  assert.match(css, /\.ov-item \.ov-text \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;/);
-  assert.match(css, /\.ov-item \.ov-text \{[^}]*min-height: var\(--space-12\)/);
-  assert.match(css, /\.ov-skeleton \{[^}]*min-height:/);
-  assert.match(css, /safe-area-inset-top/);
+  const body = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!/!important/.test(body), 'no !important (the display-ownership census forbids it)');
+  for (const sel of body.replace(/\{[^}]*\}/g, '|').split('|').map((x) => x.trim()).filter(Boolean).join(',').split(',').map((x) => x.trim()).filter(Boolean)) {
+    assert.ok(/^html\.ft-offline\b|^\.ft-offline\b/.test(sel), 'unscoped selector: ' + sel);
+  }
+  const hidden = body.match(/([^{}]+)\{\s*display:\s*none;\s*\}/g).join(',');
+  for (const s of ['header .header-search', '.card-kebab', '.sidebar', '.watch-action-bar', '.comments-section', '#subscribe-btn-mock', '#music-scan-btn', '.bottom-nav > :not([data-nav="home"])']) assert.ok(hidden.includes(s), 'server-only control not hidden: ' + s);
+  assert.match(body, /\.ft-offline \.ov-banner\[hidden\] \{ display: none; \}/, 'the banner honours [hidden] against its own display:flex');
+  assert.match(body, /\.ft-offline \.ov-strip \{[^}]*display: flex;[^}]*flex-wrap: wrap;/, 'the strip wraps at 320');
+  assert.match(body, /\.ft-offline \.ov-storage \{[^}]*display: grid;[^}]*padding:/);
+  assert.match(body, /\.ft-offline \.ov-item \{[^}]*min-width: 0;/);
+  assert.match(body, /\.ft-offline \.ov-item__text \{[^}]*flex: 1;[^}]*min-width: 0;/);
+  assert.match(body, /\.ft-offline \.ov-item__title \{[^}]*overflow-wrap: anywhere;/);
+  assert.match(body, /\.ft-offline \.ov-remove \{[^}]*flex: none;/);
 });
 
 // ---- the logo (plan E6) --------------------------------------------------------------------------------------
