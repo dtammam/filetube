@@ -1,39 +1,32 @@
 'use strict';
-// v1.413.0 offline view (plan D7): the first script that runs on offline-view.html, before the stylesheets paint. (1) The preferences the server
-// page mirrored (host.offlinePrefs) are written into this origin's localStorage, so the era, mode and icon set the user chose online
-// are the ones that show here; (2) the era / mode / icon set go on <html> (the FOUC guard every shell carries inline, as an external file
-// here because the page's CSP forbids inline scripts); (3) the icon sprite is injected once the body exists. Offline changes to these
-// keys stay on this origin: nothing writes them back (Dean's ruling 3), and the next mirror overwrites them.
+// Full offline view (plan 2026-12-03-offline-view-full E1, E7, findings 1, 2, 3, 7): the FIRST script on the derived offline page, in
+// <head>, before anything reads localStorage or the URL. host-adapter.js loads at the end of <body>, so this reads the RAW
+// window.FileTubeHost.offlinePrefs the app injected at document start, never FileTube.host. It:
+//  (1) writes the mirrored preferences (string values of the mirrored keys only) into this origin's localStorage, so the era, mode and
+//      icon set the user chose online are the ones that show here (offline changes stay on this origin; the next mirror overwrites);
+//  (2) forces Modern (writes ft-modern-mode = on): without it the home renders an empty classic page;
+//  (3) clears ft-last-session before common.js reads it (maybeRestoreLastSession would location.replace to a deep path);
+//  (4) history.replaceState to '/' (the entry path /offline-view.html is not a router route);
+//  (5) marks the page (html and body class "ft-offline-page") so css/offline.css scopes every rule to this page only.
 (function (w) {
+  var MIRROR_KEYS = ['ft-era', 'ft-mode', 'ft-modern-mode', 'ft-icons', 'ft-music-skin', 'ft-music-shuffle', 'ft-star-ratings',
+    'ft-sticker', 'ft-rate', 'ft-tray-mode', 'ft-pocket-sideways', 'ft-wheel-config', 'ft-pocket-lighting'];
+  var MAX_VALUE = 4096;
   var d = w.document.documentElement;
-  var host = w.FileTube && w.FileTube.host;
+  var raw = w.FileTubeHost;
   try {
-    var prefs = host && host.offlinePrefs ? host.offlinePrefs : {};
-    for (var k in prefs) {
-      if (Object.prototype.hasOwnProperty.call(prefs, k)) w.localStorage.setItem(k, prefs[k]);
+    var prefs = raw && raw.offlinePrefs && typeof raw.offlinePrefs === 'object' ? raw.offlinePrefs : {};
+    for (var i = 0; i < MIRROR_KEYS.length; i++) {
+      var k = MIRROR_KEYS[i];
+      if (Object.prototype.hasOwnProperty.call(prefs, k) && typeof prefs[k] === 'string' && prefs[k].length <= MAX_VALUE) w.localStorage.setItem(k, prefs[k]);
     }
-  } catch (_) { /* storage blocked: the defaults below apply */ }
-  try {
-    var eras = ['2005', '2009', '2014', '2021'];
-    var modes = ['light', 'dark'];
-    var e = w.localStorage.getItem('ft-era');
-    var m = w.localStorage.getItem('ft-mode');
-    var era = eras.indexOf(e) >= 0 ? e : '2021';
-    var mode = modes.indexOf(m) >= 0 ? m : 'light';
-    d.setAttribute('data-theme', era);
-    d.setAttribute('data-mode', mode);
-    var iconSets = ['outlined', 'rounded', 'filled'];
-    var iconAutoMap = { '2005': 'filled', '2009': 'filled', '2014': 'filled', '2021': 'rounded' };
-    var stored = w.localStorage.getItem('ft-icons');
-    if (stored === 'emoji') stored = 'filled';
-    d.setAttribute('data-icons', iconSets.indexOf(stored) >= 0 ? stored : stored === 'auto' ? iconAutoMap[era] : 'outlined');
-    if (w.localStorage.getItem('ft-star-ratings') === 'hidden') d.classList.add('ft-hide-stars');
-  } catch (_) {
-    d.setAttribute('data-theme', '2021');
-    d.setAttribute('data-mode', 'light');
-    d.setAttribute('data-icons', 'outlined');
-  }
+    w.localStorage.setItem('ft-modern-mode', 'on');
+    w.localStorage.removeItem('ft-last-session');
+  } catch (_) { /* storage blocked: the page still boots (Modern is also set on <html> below) */ }
+  d.setAttribute('data-modern', 'on');
+  d.classList.add('ft-offline', 'ft-offline-page');
+  try { if (w.location.pathname !== '/') w.history.replaceState(null, '', '/'); } catch (_) { /* a sandbox without history: the router then sees the entry path */ }
   w.document.addEventListener('DOMContentLoaded', function () {
-    try { if (w.FTIcons && typeof w.FTIcons.inject === 'function') w.FTIcons.inject(); } catch (_) { /* no sprite: text labels carry */ }
+    if (w.document.body) w.document.body.classList.add('ft-offline-page');
   });
 })(window);
