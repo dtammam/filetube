@@ -3,7 +3,7 @@ plan: offline-view
 harness: v2 · full (moves the bridge trust boundary)
 branch: plan/offline-view
 anchor: spec
-status: Building
+status: Shipped v1.413.0
 next: the review gate on both Phase 1 branches (FileTube v1.413.0, iOS v0.21.0), then Dean's device checks (docs/DEVICE-CHECKS.md), then Phase 2
 design: Rulings approved by Dean 2026-12-02 (AskUserQuestion): see Dean's rulings
 gate: pending
@@ -467,3 +467,10 @@ Gate: CHANGES r3 @09045fb7+ios@1e86e2d - qa (0 CRITICAL, 1 WARNING, 1 SUGGESTION
 Gate: APPROVED r4 @09045fb7+ios@48bf5a8 - security-brief (delta is tests, docs and NativeAudioHost.pendingLoad private to private(set), a read-only exposure with no new write path; nothing on the reviewed surfaces changed; no findings; no CRITICAL or HIGH)
 Gate: APPROVED r4 @09045fb7+ios@48bf5a8 - adversary (0C 0W 0S; delta read: the only app change is NativeAudioHost.pendingLoad private(set), the rest is tests and docs; baseline 101 of 101 incl. the new control; K2 no cancel killed deterministically by the pendingLoad nil assert, K1 old guard killed, K3 no stop killed by 2, K4 forMainFrameOnly true now killed by the host assert; r3 S1 bound, nothing open)
 Gate: APPROVED r4 @09045fb7+ios@48bf5a8 - qa (0 CRITICAL, 0 WARNING, 1 SUGGESTION; r3 W1 fixed: both mutants (delete cancelPendingLoad, stopServerSession no-op) fail the latch-driven test 3 of 3 each, the control case and 3 unmutated OfflineHostTests runs pass; full iOS run 719 of 720, the one failure OfflineMainDocumentMeasureTests (real WKWebView, 24 s under load) passes alone 3 of 3; S1 that test and OfflinePlayerTests flake under full-suite load, consider a longer poll window)
+
+## Close-out
+Phase 1 shipped in v1.413.0 (with filetube-ios v0.21.0) behind the app setting "Offline view (beta)", off by default. Phases 2 (Pocket and skins) and 3 (video) stay open in ROADMAP.md as their own work. Bookkeeping after approval, no re-check per RELEASING.md; `git diff --name-only 09045fb7..HEAD` before this commit:
+```
+docs/exec-plans/active/2026-12-02-offline-view.md
+```
+- Follow-up: code comments in lib/offline/bundle-files.js, lib/offline/bundle.js, public/js/host-adapter.js, public/js/player-support.js and public/offline-view.html still cite the active/ path (left to keep this close-out bookkeeping-only).

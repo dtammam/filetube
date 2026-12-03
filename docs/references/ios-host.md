@@ -162,5 +162,5 @@ loads, [offline-api.md](offline-api.md) section 9), which the app saved from the
 file against the server's manifest, it is keyed by server, and it is replaced atomically when the server's version changes. Music and podcasts
 only on day one; the page plays through FileTube's own player into the native engine. The native Downloads screen stays the fallback when no saved page exists or
 the saved copy fails its check. The bridge gains an offline host with its own narrow message table ([native-bridge.md](native-bridge.md) section 7).
-Plan: [offline-view](../exec-plans/active/2026-12-02-offline-view.md).
+Plan: [offline-view](../exec-plans/completed/2026-12-02-offline-view.md).
 
