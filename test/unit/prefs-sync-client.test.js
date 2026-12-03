@@ -186,6 +186,10 @@ test('SHELL PARITY (dynamic): every public/*.html shell loads prefs-sync BEFORE 
     // anchor on the TAG spelling - comments mention /js/common.js earlier
     // in some shells (the comment-porous class, striking this test's own net)
     if (!html.includes('src="/js/common.js"')) continue; // no core scripts = no writers to mirror
+    if (require('../helpers/shell-census').exempt(f, 'prefs-sync')) { // the offline page: no server to mirror to; offline-boot.js seeds the prefs instead
+      assert.ok(!html.includes('src="/js/prefs-sync.js"') && html.includes('src="/js/offline-boot.js"'), `${f}: exempt only because it drops prefs-sync and seeds from offline-boot.js`);
+      continue;
+    }
     const syncAt = html.indexOf('src="/js/prefs-sync.js"');
     const commonAt = html.indexOf('src="/js/common.js"');
     assert.ok(syncAt > -1, `${f}: the sync agent is missing (the v1.250 shell-parity class)`);

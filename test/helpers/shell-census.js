@@ -11,6 +11,20 @@ const EXEMPT = {
     'icons-inline-inject': 'derived page has no inline scripts (CSP script-src self); the external offline-boot.js injects the sprite',
     // The dock census pins the 9 shells of the online app; the offline page carries its own #fs-stage and is checked by
     // test/unit/offline-bundle.test.js (a dedicated assertion) instead of widening the online count.
+    // The boot error recorder is an inline ES5 script, first in <head>, on every other shell. The offline page cannot carry an inline script
+    // (CSP), so the SAME bytes are lifted to js/offline-inline/index-1.js and loaded as the first head script; boot-error-recorder.test.js
+    // checks that lifted form for this page (same body as the reference, first in head, exactly once) instead of the inline one.
+    'boot-recorder-inline': 'derived page has no inline scripts (CSP); the recorder is the lifted file, checked as such',
+    // The pre-paint header / nav reserves are inline scripts behind a comment marker on every other shell. Derivation lifts the scripts to
+    // files (same position, same bytes) and drops comments, so the marker form cannot exist; app-look-l2.test.js checks the lifted bodies.
+    'chrome-reserve-inline': 'derived page has no inline scripts or comments; the reserves are lifted files, checked as such',
+    // remote.js is the PC Listen-Control channel (a server stream). The offline page has no server and no network (connect-src none), so
+    // the channel cannot exist there; remote-shell-inclusion.test.js asserts the page does NOT load it.
+    'remote-js': 'server-only script, dropped on the offline page by design (DROPPED in build-offline-shell.js)',
+    // prefs-sync.js mirrors synced prefs to the server and adopts newer server rows; its "load before common.js" floor protects that mirror.
+    // Offline there is no server: offline-boot.js (first script) writes the app's mirrored prefs from FileTubeHost.offlinePrefs into
+    // localStorage before common.js reads them, and nothing is posted anywhere. prefs-sync-client.test.js asserts the page does NOT load it.
+    'prefs-sync': 'server-only script, dropped on the offline page by design; offline-boot.js writes offlinePrefs instead',
     'fs-stage-census': 'counted separately: offline-bundle.test.js asserts #fs-stage once, outside #view-root',
   },
 };

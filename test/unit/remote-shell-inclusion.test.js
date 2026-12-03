@@ -12,6 +12,7 @@ const EXEMPT = new Set(['login.html', 'setup.html', 'welcome.html']);
 const COMMON = '<script src="/js/common.js"></script>';
 const REMOTE = '<script src="/js/remote.js"></script>';
 
+const { exempt } = require('../helpers/shell-census');
 const shells = fs.readdirSync(PUBLIC).filter((f) => f.endsWith('.html')
   && fs.readFileSync(path.join(PUBLIC, f), 'utf8').includes(COMMON));
 
@@ -24,6 +25,7 @@ test('the shell census finds the shells (a rename cannot empty the guard)', () =
 
 for (const f of shells) {
   if (EXEMPT.has(f)) continue;
+  if (exempt(f, 'remote-js')) continue; // the offline page: no server, so no Listen-Control channel (asserted below)
   test(f + ' loads remote.js after common.js', () => {
     const html = fs.readFileSync(path.join(PUBLIC, f), 'utf8');
     const c = html.indexOf(COMMON);
@@ -38,3 +40,8 @@ for (const f of EXEMPT) {
     assert.ok(!fs.readFileSync(path.join(PUBLIC, f), 'utf8').includes(REMOTE));
   });
 }
+
+test('offline-view.html (exempt, shell-census.js) never loads remote.js: no server channel exists on the offline page', () => {
+  const html = fs.readFileSync(path.join(PUBLIC, 'offline-view.html'), 'utf8');
+  assert.ok(html.includes(COMMON) && !html.includes(REMOTE));
+});
