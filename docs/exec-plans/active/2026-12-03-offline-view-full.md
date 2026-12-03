@@ -3,7 +3,7 @@ plan: offline-view-full
 harness: v2 · full (widens the offline host's bridge table; a new offline data responder; the bundle grows and gains the logo)
 branch: plan/offline-view-full
 anchor: spec
-status: Design, Dean's rulings in (2026-12-03); next the measurement step M1 to M6
+status: Design, Dean's rulings in; M1 M3 M6 measured (E3 re-planned); next M2 and M4 on iOS
 next: the measurement step (M1 to M6, both repos, throwaway branches); then the build waves
 design: drafted 2026-12-03 by the designer (Opus); rulings by Dean 2026-12-03 (AskUserQuestion), see Dean's rulings
 gate: pending
@@ -196,16 +196,25 @@ Proof that online is byte-identical, and how tests bind it:
 3. The existing geometry and capture scenes for online pages must show no change (visual report, not a block).
 4. With the setting off the app never loads the offline page, so (1) to (3) are the whole online surface.
 
-### E3. The art seam (the only online code change)
+### E3. The art seam (revised after M3: native art aliases, no online code change)
 
-Image loads are not fetches, so `respond` cannot answer them. The web does it (the rule: if the web can, it goes in the
-web): each art URL builder asks `FileTube.data.artUrl` first. Expected sites (M3 counts them exactly before the build):
-main.js `cardKindPresentation` thumb entries (646-704) and the media thumb (946), main.js `musicArtSrc` (181), music.js
-`musicArtUrl` / `albumArtSrc` (358, 395), player.js posters and Media Session art (10215, 10838, 10884, 3546), native-audio.js
-`videoItemFromDescriptor` art (123-142). music-art-version.test.js keeps main.js and music.js's art URLs byte-equal; it is
-extended to the seam. No art: the builder returns its usual URL, which 404s on the offline origin and shows the same
-placeholder as a missing thumbnail online. Storyboard previews and `/api/me/sticker` have no offline source: the
-synthesized items say `hasPreview: false`; the custom sticker falls back to the built-in one.
+M3 counted 22 art URL builders on the offline path (bar 15), so the web-side seam is dropped. Every builder writes a
+same-origin path in one of five shapes, and on `filetube-offline://app` every such load (img, `video.poster`,
+`new Image()`, CSS backgrounds, Media Session art) already reaches the iOS scheme handler. The handler answers them from
+`ArtworkStore` (iOS plan O20):
+
+| Path (query ignored) | Server meaning | Offline answer |
+|---|---|---|
+| `/thumbnail/:id` | any item's thumbnail | the art of the `done` row with that `id` |
+| `/albumart/:id` | a TRACK id (lib/music/routes.js:712) | the art of that `track` row |
+| `/tvthumb/:id` | a TV episode | the art of that `tvEpisode` row |
+| `/podcastart/:subId` | a podcast show | the art of the first `done` `podcastEpisode` row whose `parentId` is `subId` |
+| `/tvposter/:showId` | a TV show | the art of the first `done` `tvEpisode` row whose `parentId` is `showId` |
+
+Anything else 404s (the page shows its usual missing-thumbnail placeholder). Same guards as `/art/` (method, origin,
+bound web view, main document, this origin's `done` rows only, the native CSP header). Online code: unchanged (zero edits;
+music-art-version.test.js untouched). Storyboard previews and `/api/me/sticker` have no offline source: the synthesized
+items say `hasPreview: false`; the custom sticker falls back to the built-in one. Security-brief reviews the five aliases.
 
 ### E4. Video and TV with FileTube's own player and the native surface
 
@@ -365,6 +374,36 @@ Throwaway branches `spike/offline-full` in both repos, never merged. Each item h
 Pass: M1 has no script error that stops a view and a route count of 45 or fewer; M2 first card under 3 s on the iPhone;
 M4 all steps on the simulator. A fail of M4 or M5 re-opens E4 inside this release (ruling 1: no split).
 
+## Measurement results (2026-12-03, headless Chromium, spike/offline-full 85865dab, never merged)
+
+Results doc on the spike branch: `docs/exec-plans/active/2026-12-03-offline-full-measurements.md` there.
+- M1 PASS: 0 script errors, 0 unhandled rejections, 0 CSP violations across 5 entries and 4 router flows. 45 distinct read
+  routes (at the bar): 25 answered, 20 dead probes and router prefetches. Answered: shells `/`, `/music`, `/podcasts`,
+  `/watch.html` (GET and HEAD); `/api/auth/me`, `config`, `settings`, `channels`, `home`, `liked`, `watch-later/ids`,
+  `music`, `podcasts/shows`, `podcasts/shows/:id/episodes`, `podcasts/episodes/:id`, `podcasts/pins`, `progress/:id`,
+  `videos`, `videos/:id`, `videos/:id/comments`, `tv/episode/:id`, `tv/:show`; Pocket's menu adds `/api/music/{albums,
+  artists,stations,radio}`. Writes refused (POST `/api/music/resume`, `/api/videos/:id/view`). First card 55 ms median
+  (189 ms at 6x CPU throttle). remote, setup, feed-settings, prefs-sync and offline.js drop with no error.
+- M3 FAIL by count (22 sites): E3 re-planned to native aliases (above).
+- M6 PASS: 6 of 6 (video and TV; left by Home, history.back, FileTube.navigate): the same element keeps playing, 0 loads.
+- Bundle: 45 files, 5,651,512 bytes raw (5.39 MiB), 2,318,935 gzipped; under the 7 MiB target.
+
+Findings the build must carry (each fixed in the spike first):
+1. The entry path is not a router route: the boot does `history.replaceState(null, '', '/')` before the router starts.
+2. host-adapter.js loads at the end of the body, so `offline-boot.js` runs FIRST in head and reads the raw
+   `window.FileTubeHost.offlinePrefs`, not `FileTube.host`.
+3. The boot writes `ft-modern-mode` (forced Modern) or the home renders an empty classic page.
+4. `/api/config` answers a non-empty `folders` or the "Configure media folders" welcome box shows instead of the grid.
+5. `FileTube.offline` is a full stand-in (`enabled, onChange, menuEntry, runMenuAction, state, errorCopy, decorate,
+   localSrcFor`, `enabled` true), not a one-method stub.
+6. The 20 dead probes go in a silent known-dead list (no log per boot); any OTHER unlisted read logs once.
+7. `maybeRestoreLastSession` fires on the offline origin (the host makes `appLike()` true) and did a `location.replace` to a
+   deep path: the boot clears `ft-last-session` before anything reads it. Bound by a test.
+8. Pocket's library reads come through music.js's menu hooks (not data-free): the four `/api/music/*` Pocket routes are
+   in `ROUTES`.
+
+Still to measure: M2 and M4 (iOS simulator), M5 (Dean's iPhone, a 1 GB video).
+
 ## Build: slices and waves
 
 FileTube (Sonnet builders, one brief each; file sets are disjoint inside a wave):
@@ -373,12 +412,12 @@ FileTube (Sonnet builders, one brief each; file sets are disjoint inside a wave)
 |---|---|---|
 | F1 Derived shell and bundle | scripts/build-offline-shell.js (new), public/offline-view.html (generated), public/js/offline-inline/* (generated), public/js/offline-shells.js (generated), lib/offline/bundle-files.js, lib/offline/bundle.js, test/unit/offline-bundle.test.js, test/unit/offline-shell-derived.test.js (new) | E1, E6 list and caps (TARGET 7 MiB, HARD_CAP 16 MiB), logo composition by request with the (path,size,mtime) cache, the by-hash table, follow-up 3 for the two lib files; tests: drift, no inline script, budget printout, logo present, absent, changed (new id), served by hash |
 | F2 Responder and data | public/js/offline-data.js, public/js/offline-fetch.js (new), test/unit/offline-fetch-parity.test.js (new), test/unit/offline-seam-census.test.js (new), test/helpers/offline-page.js | E2: `ROUTES` from M1, never calls the real fetch (bound by a net-recording test), 3 s first-snapshot wait, video and TV rows, `FileTube.offline.localSrcFor`, `artUrl`; E8 parity per route |
-| F3 Art seam | public/js/main.js, public/js/music.js, public/js/player.js, public/js/native-audio.js (art sites only), test/unit/offline-art-seam.test.js (new), test/unit/music-art-version.test.js | E3, with the base-sha URL fixture proving online URLs unchanged |
+| F3 (dropped after M3) | none | the art seam moved to native aliases (E3, iOS O20) |
 | F4 Schema and docs | docs/references/native-bridge.v1.schema.json (x-revision 3), public/js/host-adapter.js (schema mirror; follow-up 3 comment), public/js/player-support.js (comment), public/js/prefs-sync.js (six Pocket keys mirrored), test/unit/native-bridge-contract.test.js, docs/references/native-bridge.md, offline-api.md, ios-host.md (dated addendum) | E5 exactly; the contract test holds host-adapter to the schema |
 | F5 Offline chrome | public/css/offline.css, public/js/offline-boot.js, public/js/offline-view.js, test/unit/offline-page.test.js, test/unit/offline-ui.test.js | E7 and follow-up 2: forced Modern, chips, hidden server controls, banner, Storage sheet, logo img, skeleton timeout |
 | F6 Scenes and release | test/geometry/scenes.js, docs/DEVICE-CHECKS.md, ROADMAP.md, docs/releases.json, package.json | follow-up 1, device checks below, the release ceremony |
 
-Waves: **W1** F1, F2, F3, F4 in parallel (disjoint files; F2 and F3 both depend on M1 and M3 numbers, not on each other).
+Waves: **W1** F1, F2, F4 in parallel (disjoint files; F2 uses the M1 route list).
 **W2** F5 (needs F1's generated page and F2's data). **W3** F6, then the gate.
 
 iOS slices and waves are in the iOS plan (I1 to I6); its W1 runs beside FileTube's W1. The device run needs both.
