@@ -51,8 +51,8 @@
     // librarySnapshot row), so /podcastart/<subId> and /tvposter/<showId> resolve. In production a podcastEpisode row has NO parentId and a
     // tvEpisode parentId is a SEASON id '<showId>:<season>' (ParentKind is album or tvSeason), so a legacy tvEpisode row without showId takes
     // the part before the last ':' of its tvSeason parentId (TV groups by show, not season). A legacy podcastEpisode row (downloaded before
-    // showId existed) has nothing native-side that names the subscription, so it falls back to an id derived from the subtitle: its
-    // art URL 404s offline until the item is re-downloaded.
+    // showId existed) still resolves: the app derives the id from the stored /podcastart/<subId> artwork path and sends it as showId.
+    // Only a row with neither falls back to an id derived from the subtitle (its art URL would 404).
     function showIdOf(r) {
       if (typeof r.showId === 'string' && r.showId) return r.showId;
       if (r.kind === 'tvEpisode' && r.parentKind === 'tvSeason' && typeof r.parentId === 'string') {
