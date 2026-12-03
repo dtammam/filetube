@@ -170,4 +170,4 @@ Dean (2026-12-03): the offline view is no longer music and podcasts only. A down
 page (not the native full-screen player), and the app's native picture (`nativeVideo`, the dock, picture in picture) serves it exactly as online. The bridge
 gains no message type: `video.surface`, `video.pip` and `videoPip` also cross the offline host, restricted native-side to an offline session of a done video or
 tvEpisode row ([native-bridge.md](native-bridge.md) section 7.1, schema `x-revision` 3). Subtitles are not offline. Artwork is answered by the app's scheme
-handler ([offline-api.md](offline-api.md), last section). Plan: [offline-view-full](../exec-plans/active/2026-12-03-offline-view-full.md).
+handler ([offline-api.md](offline-api.md), last section). Plan: 2026-12-03-offline-view-full.

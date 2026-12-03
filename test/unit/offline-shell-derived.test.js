@@ -1,6 +1,6 @@
 'use strict';
 
-// [UNIT] The offline page is DERIVED (plan docs/exec-plans/active/2026-12-03-offline-view-full.md E1): public/offline-view.html, public/js/offline-inline/*
+// [UNIT] The offline page is DERIVED (plan 2026-12-03-offline-view-full E1): public/offline-view.html, public/js/offline-inline/*
 // and public/js/offline-shells.js are generated from index.html, music.html, podcasts.html and watch.html by scripts/build-offline-shell.js and committed.
 // This test runs the script in memory and fails when a committed output differs (a shell changed and `node scripts/build-offline-shell.js` was not
 // run), when an inline script survives, when a dropped script is still loaded, and when the online shells are touched by the derivation.
