@@ -37,9 +37,9 @@ test('library.subscribe, library.unsubscribe and offline.goOnline need offlineLi
   assert.strictEqual(srv.host.post('library.subscribe'), false, 'the server host does not announce offlineLibrary');
 });
 
-test('prefs.mirror: only the seven mirrored keys, string values of at most 4096 characters, at most 32 keys; anything else is never sent', () => {
+test('prefs.mirror: only the thirteen mirrored keys, string values of at most 4096 characters, at most 32 keys; anything else is never sent', () => {
   const { host, fake } = hostWith(['offlineView']);
-  assert.deepStrictEqual(adapter.MIRROR_KEYS, ['ft-era', 'ft-mode', 'ft-modern-mode', 'ft-icons', 'ft-music-skin', 'ft-music-shuffle', 'ft-star-ratings']);
+  assert.deepStrictEqual(adapter.MIRROR_KEYS, ['ft-era', 'ft-mode', 'ft-modern-mode', 'ft-icons', 'ft-music-skin', 'ft-music-shuffle', 'ft-star-ratings', 'ft-sticker', 'ft-rate', 'ft-tray-mode', 'ft-pocket-sideways', 'ft-wheel-config', 'ft-pocket-lighting']);
   assert.strictEqual(host.post('prefs.mirror', { values: { 'ft-era': '2021', 'ft-mode': 'dark' } }), true);
   assert.strictEqual(host.post('prefs.mirror', { values: { 'ft-home-feed': 'x' } }), false, 'an unmirrored key');
   assert.strictEqual(host.post('prefs.mirror', { values: { 'ft-era': 5 } }), false, 'a non-string value');
@@ -81,7 +81,7 @@ test('host.offlinePrefs keeps only mirrored keys with string values; with none i
 const OFFLINE_ALLOW = ['host.hello', 'host.ready', 'orientation.lock', 'orientation.unlock', 'statusBar.hide', 'statusBar.show', 'haptics.prepare', 'haptics.tick', 'display.hold', 'display.dim',
   'battery.subscribe', 'battery.unsubscribe', 'network.subscribe', 'network.unsubscribe', 'library.subscribe', 'library.unsubscribe',
   'audio.load', 'audio.play', 'audio.pause', 'audio.stop', 'audio.seek', 'audio.skip', 'audio.jump', 'audio.setModes', 'audio.setRate', 'audio.sleep', 'audio.subscribe', 'audio.unsubscribe',
-  'downloads.remove', 'offline.goOnline'];
+  'downloads.remove', 'offline.goOnline', 'video.surface', 'video.pip'];
 
 test('the schema annotates every message and event with x-hosts; the offline-sendable set is exactly the plan\'s D4 table', () => {
   for (const key of ['webToNative', 'nativeToWeb']) {
@@ -94,11 +94,11 @@ test('the schema annotates every message and event with x-hosts; the offline-sen
   assert.deepStrictEqual(sendable, OFFLINE_ALLOW.slice().sort());
 });
 
-test('the server-only list is explicit: downloads.add / subscribe / unsubscribe / show, host.openServerSettings, nav.bar, video.surface, video.pip, prefs.mirror', () => {
+test('the server-only list is explicit: downloads.add / subscribe / unsubscribe / show, host.openServerSettings, nav.bar, prefs.mirror (x-revision 3: video.surface and video.pip moved to offline)', () => {
   const serverOnly = SCHEMA.$defs.webToNative.oneOf.filter((b) => !b['x-hosts'].includes('offline')).map((b) => b.properties.type.const).sort();
-  assert.deepStrictEqual(serverOnly, ['downloads.add', 'downloads.show', 'downloads.subscribe', 'downloads.unsubscribe', 'host.openServerSettings', 'nav.bar', 'prefs.mirror', 'video.pip', 'video.surface']);
+  assert.deepStrictEqual(serverOnly, ['downloads.add', 'downloads.show', 'downloads.subscribe', 'downloads.unsubscribe', 'host.openServerSettings', 'nav.bar', 'prefs.mirror']);
   const eventsOffline = SCHEMA.$defs.nativeToWeb.oneOf.filter((b) => b['x-hosts'].includes('offline')).map((b) => b.properties.type.const).sort();
-  assert.deepStrictEqual(eventsOffline, ['audioError', 'audioState', 'audioTick', 'battery', 'librarySnapshot', 'network']);
+  assert.deepStrictEqual(eventsOffline, ['audioError', 'audioState', 'audioTick', 'battery', 'librarySnapshot', 'network', 'videoPip']);
 });
 
 test('the offline-only types (library.*, offline.goOnline, librarySnapshot) are never server-sendable, prefs.mirror never offline-sendable', () => {
@@ -106,6 +106,6 @@ test('the offline-only types (library.*, offline.goOnline, librarySnapshot) are 
   for (const t of ['library.subscribe', 'library.unsubscribe', 'offline.goOnline']) assert.deepStrictEqual(by(t)['x-hosts'], ['offline'], t);
   assert.deepStrictEqual(by('prefs.mirror')['x-hosts'], ['server']);
   assert.deepStrictEqual(SCHEMA.$defs.nativeToWeb.oneOf.find((b) => b.properties.type.const === 'librarySnapshot')['x-hosts'], ['offline']);
-  assert.strictEqual(SCHEMA['x-revision'], 2);
+  assert.strictEqual(SCHEMA['x-revision'], 3);
   assert.ok(SCHEMA.$defs.host.properties.offlinePrefs);
 });

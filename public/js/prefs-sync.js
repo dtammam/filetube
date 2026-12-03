@@ -154,6 +154,16 @@
     return !!(h && h.mirrorKeys && h.mirrorKeys.indexOf(key) >= 0);
   }
 
+  // x-revision 3 (offline view, full, plan E5/E7): the Pocket keys (ft-sticker, ft-rate, ft-tray-mode, ft-pocket-sideways, ft-wheel-config,
+  // ft-pocket-lighting) are per DEVICE: mirrored to the phone for the offline page but never synced to the server (not in SYNCED). A CHANGED
+  // write or a removal of such a key schedules a mirror (the same debounce, the same offlineView gate); an equal write does nothing.
+  function mirrorLocalOnly(store, key, prior, removed) {
+    try {
+      if (store !== window.localStorage || synced[key] || !isMirrored(key)) return;
+      if (removed ? prior !== null : String(rawGetItem.call(store, key)) !== prior) scheduleMirror();
+    } catch (_) { /* the mirror never breaks a write */ }
+  }
+
   function mirrorSet(key, value) {
     if (isMirrored(key)) scheduleMirror();
     var at = Date.now();
@@ -172,14 +182,16 @@
       // device reverted another device's explicit change - the seat's repro).
       // Only a write that CHANGES the stored value is a user-intent signal.
       var prior = null;
-      try { if (this === window.localStorage && synced[key]) prior = rawGetItem.call(this, key); } catch (_) { /* treat as changed */ }
+      try { if (this === window.localStorage && (synced[key] || isMirrored(key))) prior = rawGetItem.call(this, key); } catch (_) { /* treat as changed */ }
       rawSetItem.apply(this, arguments); // the caller's write ALWAYS lands first
       try { if (this === window.localStorage && synced[key] && String(value) !== prior) mirrorSet(key, value); } catch (_) { /* mirroring must never break a write */ }
+      mirrorLocalOnly(this, key, prior);
     };
     storageProto.removeItem = function (key) {
       var had = null;
-      try { if (this === window.localStorage && synced[key]) had = rawGetItem.call(this, key); } catch (_) { /* treat as present */ }
+      try { if (this === window.localStorage && (synced[key] || isMirrored(key))) had = rawGetItem.call(this, key); } catch (_) { /* treat as present */ }
       rawRemoveItem.apply(this, arguments);
+      mirrorLocalOnly(this, key, had, true);
       // A removed synced key mirrors as the empty string (the readers' own
       // absent-vs-empty defaults treat both as unset; a tombstone row keeps
       // LWW coherent where a true DELETE would lose the stamp). Removing an

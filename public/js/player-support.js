@@ -1,5 +1,5 @@
 'use strict';
-// v1.413.0 (plan docs/exec-plans/active/2026-12-02-offline-view.md D5): the small shared module of pure helpers public/js/player.js
+// v1.413.0 (plan docs/exec-plans/completed/2026-12-02-offline-view.md D5): the small shared module of pure helpers public/js/player.js
 // reads as GLOBALS while it plays music and podcasts: formatDuration (the time labels), clampPositionState (the lock screen's
 // position) and resolveAudioArtUrl (the fallback art). They were defined in common.js (1 MB, boot fetches, prefs sync); the offline
 // page loads THIS file instead, with no common.js and no shim. Every shell that loads common.js loads this first (plain script,
