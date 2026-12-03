@@ -5,6 +5,24 @@ carries the version that introduced it. A release appends its checks here instea
 row; a line is deleted when Dean has confirmed it, and a line that fails becomes a bug (in the tracker or
 ROADMAP.md Planned > Bugs). Tracker row #284 points here for its open check (the v1.336 black picture, now the v1.361.0 checks).
 
+## Offline view, the full app (v1.414.0; needs iPhone app 0.22.0 or later)
+
+Setup: Downloads, then "Storage & Offline", then turn "Offline view (beta)" on and quit and reopen the app. Open FileTube once while online and signed in. Have downloaded at least an album, a podcast episode, a video and a TV episode (and one video of about 1 GB for the big-file check). Upload a logo in Settings first if you want to check the logo. Subtitles are not available offline on purpose (Dean's ruling): do not expect them.
+
+- [ ] v1.414.0 - D1 (find the setting): Downloads shows a "Storage & Offline" button, and the switch is the first thing on that page.
+- [ ] v1.414.0 - D2 (looks like FileTube): Airplane mode, quit the app, open it: you get the Modern home with your logo, your era and dark mode, a card for everything on the phone and nothing else, and the chips filter by kind. It shows in under 2 s (3 s at most).
+- [ ] v1.414.0 - D3 (music): tap a song: the same Now Playing as online with your skin. Pocket opens and looks the same (sticker, sideways, lighting). The lock screen controls work.
+- [ ] v1.414.0 - D4 (video and TV): tap a downloaded video: FileTube's watch page opens and the picture plays. Rotate to full screen, then back. The mini player stays when you go back to Home. A TV episode does the same.
+- [ ] v1.414.0 - D5 (nothing leaks): there is no search, likes, subscribe, comments or other tabs; the bottom bar shows Home only. "Try the server again" goes back to FileTube when the server answers. With the switch OFF everything is exactly as in app 0.21.0.
+- [ ] v1.414.0 - D6 (logo): change the logo online, open FileTube, then go offline: the new logo shows.
+- [ ] v1.414.0 - S5 (locked for 5 minutes): start an album, lock the phone, leave it 5 minutes: it keeps playing and moves on to the next song. Switch to another app and back: still playing. (Not reported separately for v1.413.0.)
+- [ ] v1.414.0 - S6 (resume, and the server hears about it): play the song longer than 10 minutes for a minute, pause, quit, reopen offline, tap it: it resumes within 2 s of where you stopped. Turn Airplane mode off and open the app: the position reaches the server (your laptop shows it in Continue listening). (Not reported separately for v1.413.0.)
+- [ ] v1.414.0 - Picture in picture (the simulator cannot test it): play a downloaded video offline, then swipe home or tap the picture-in-picture button: the video keeps playing in a small window; tap it to come back to the full video and the controls work.
+- [ ] v1.414.0 - Big video (about 1 GB, offline): it starts quickly; drag the seek bar to the middle and it plays from there; go full screen; use picture in picture; lock the phone for 5 minutes: it keeps going (sound at least) and is where you left it when you unlock.
+- [ ] v1.414.0 - Remove a video: the Storage page (the Storage button on the offline Home) lists the video; Remove asks twice (tap again to confirm); it disappears from Storage, from the Home cards and from the Downloads screen, and the space freed shows.
+- [ ] v1.414.0 - Fresh install (pairing): delete the app, install it again, pair it with the server, turn the switch on, open FileTube online once, then go offline and open it: the offline Home works with no extra step.
+- [ ] v1.414.0 - Switch off: turn "Offline view (beta)" off, quit and reopen the app, go offline: the plain Downloads screen opens, exactly as in app 0.21.0.
+
 ## Offline view, phase 1 (v1.413.0; needs iPhone app 0.21.0 or later)
 
 Setup: the app's storage page (Downloads, then the storage icon) has "Offline view (beta)": turn it on and quit and reopen the app (it takes effect at the next launch). Open FileTube once while online, signed in, with at least one album of 3 or more songs and one song longer than 10 minutes downloaded ("Make available offline"); a podcast episode too if you have one. The saved page is fetched the first time you open the server page with the switch on and the phone paired.
