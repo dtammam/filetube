@@ -192,6 +192,24 @@ test('offline-boot: mirrored preferences are written to localStorage (mirrored k
   try { assert.strictEqual(q.w.document.documentElement.getAttribute('data-theme'), '2021'); } finally { await closeLater(q); }
 });
 
+test('offline-boot: all 13 mirrored keys land in localStorage (each one named, so dropping one from MIRROR_KEYS fails); an unlisted key does not', async () => {
+  const KEYS = ['ft-era', 'ft-mode', 'ft-modern-mode', 'ft-icons', 'ft-music-skin', 'ft-music-shuffle', 'ft-star-ratings',
+    'ft-sticker', 'ft-rate', 'ft-tray-mode', 'ft-pocket-sideways', 'ft-wheel-config', 'ft-pocket-lighting'];
+  assert.strictEqual(KEYS.length, 13);
+  const prefs = {};
+  const VALID = { 'ft-era': '2009', 'ft-mode': 'dark', 'ft-icons': 'filled', 'ft-music-skin': 'classic', 'ft-star-ratings': 'on', 'ft-music-shuffle': 'on' }; // the page normalizes these; the rest are opaque strings
+  for (const k of KEYS) prefs[k] = VALID[k] || 'mirror-' + k;
+  prefs['ft-not-mirrored'] = 'x';
+  const p = boot({ offlinePrefs: prefs });
+  try {
+    for (const k of KEYS) {
+      // ft-modern-mode is written, then forced to 'on' (Modern is the only offline look); every other key keeps the mirrored value.
+      assert.strictEqual(p.w.localStorage.getItem(k), k === 'ft-modern-mode' ? 'on' : prefs[k], k);
+    }
+    assert.strictEqual(p.w.localStorage.getItem('ft-not-mirrored'), null);
+  } finally { await closeLater(p); }
+});
+
 test('offline-boot runs before anything reads the URL or the last session: ft-last-session is cleared and the entry path is replaced by "/" (findings 1 and 7)', async () => {
   // A stale pointer to a deep path, planted before offline-boot.js runs, is gone the instant it has run (nothing after it can read it).
   const { JSDOM } = require('jsdom');
