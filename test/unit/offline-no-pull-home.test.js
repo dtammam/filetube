@@ -49,7 +49,8 @@ test('offline page: a full pull past the threshold sends no request and shows no
     assert.strictEqual(p.net.length, before, 'no real network call');
     const ind = p.w.document.querySelector('.ptr-indicator');
     assert.ok(!ind || (!ind.isConnected && !ind.classList.contains('visible') && !ind.classList.contains('refreshing')), 'no indicator');
-    assert.strictEqual(p.w.document.querySelector('.toast, #toast, [role="status"].toast'), null, 'no toast');
+    // ui.js builds toasts as .ui-toast (the reverted guard shows "Network error trigger scanner." there; gate r1 adversary).
+    assert.strictEqual(p.w.document.querySelector('.ui-toast'), null, 'no toast');
   } finally { await tick(300); p.close(); }
 });
 

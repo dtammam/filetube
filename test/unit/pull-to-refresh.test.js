@@ -160,6 +160,10 @@ test('PTR (gate CRITICAL fix): the pull path is INERT while Home is cached — g
   // Still signal-scoped so a FRESH home init never stacks a second listener set.
   const listeners = (PTR.match(/ptrListen\('touch\w+',[\s\S]*?\{ signal[^}]*\}\)/g) || []);
   assert.ok(listeners.length >= 4, 'touchstart/move/end/cancel all signal-scoped (got ' + listeners.length + ')');
+  // ptrListen must hand { signal, passive } on to window.addEventListener (dropping opts stacks listeners on every fresh Home
+  // init), and bind nothing on the offline page (gate r1 qa W1, adversary S2).
+  assert.match(PTR, /const ptrListen = ptrOffline \? \(\) => \{\} : \(type, fn, opts\) => window\.addEventListener\(type, fn, opts\)/,
+    'ptrListen passes opts through online and binds nothing offline');
 });
 
 test('PTR (gate WARNING fix): dragging back to/above the start point DISARMS (no rescan on release)', () => {
