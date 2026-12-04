@@ -5,6 +5,14 @@ carries the version that introduced it. A release appends its checks here instea
 row; a line is deleted when Dean has confirmed it, and a line that fails becomes a bug (in the tracker or
 ROADMAP.md Planned > Bugs). Tracker row #284 points here for its open check (the v1.336 black picture, now the v1.361.0 checks).
 
+## Offline on weak signal, no pull-down error, Home first (v1.415.1; needs iPhone app 0.23.1 or later)
+
+- [ ] v1.415.1 - Weak signal with your VPN on (or a place where FileTube stops loading), the switch on, something downloaded: open the app. Within about 4 seconds the offline page opens by itself, no Airplane mode needed.
+- [ ] v1.415.1 - Use FileTube online, then walk into weak or no signal with nothing playing: within about a minute the offline page opens by itself. Play a song from the server first and it is never cut off; the switch happens after you pause or the song ends.
+- [ ] v1.415.1 - On the offline page, pull down from the top: nothing happens (no error).
+- [ ] v1.415.1 - Pick the Audio pill offline, quit the app, open it offline again: it opens on Home with All.
+- [ ] v1.415.1 - Good Wi-Fi with your VPN on: FileTube opens as before and never flips to the offline page by itself.
+
 ## Offline opens fast, honest "back online" (v1.415.0; needs iPhone app 0.23.0 or later)
 
 - [ ] v1.415.0 - Wi-Fi with your VPN on, the switch on: open the app. FileTube itself opens as before (not the offline page). If it opens the offline page on working Wi-Fi, report it: that is the one case the simulator could not test.

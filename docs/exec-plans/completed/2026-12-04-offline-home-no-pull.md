@@ -3,8 +3,8 @@ plan: offline-home-no-pull
 harness: v2 · gate (the offline bundle's boot script changes; the online pull-to-refresh path is touched)
 branch: feat/offline-home-no-pull
 anchor: spec
-status: Approved, waiting on the iOS gate and Dean's OK
-next: the gate (adversary, qa, security-brief), then Dean's OK for the release
+status: Shipped v1.415.1
+next: merge, tag v1.415.1, TestFlight 0.23.1, then Dean's v1.415.1 device checks
 design: Architect 2026-12-04 from Dean's device report; no open decision
 gate: APPROVED r2 @8e9f0bf4 by adversary, qa and security-brief
 builder: a Sonnet subagent under the FileTube Root
@@ -53,3 +53,17 @@ Gate: APPROVED r2 @8e9f0bf4 - qa (W1 and the toast suggestion fixed as prescribe
 Gate: APPROVED r2 @8e9f0bf4 - adversary (W1 fixed, M7 toast-only mutant red; S2 fixed by a source lock, M3 and M6 red, M1 still red; SUGGESTION the lock is exact-text, a reformat breaks it; nothing new)
 
 Full npm test at 1e093a71 (the r2 delta is tests only): 13727 tests, 13697 pass, 17 fail, 13 skipped: the known local set only (NFC/NFD 4, pre-extract-audio 1, roku-compat and remux 4, ytdlp exit-grace 7, the docs hook 1).
+
+## Close-out
+Shipped in v1.415.1 with filetube-ios v0.23.1. All three seats APPROVED r2 at 8e9f0bf4. Bookkeeping after approval; `git diff --name-only 8e9f0bf4..HEAD` before this commit:
+```
+docs/exec-plans/active/2026-12-04-offline-home-no-pull.md
+ROADMAP.md
+docs/DEVICE-CHECKS.md
+docs/exec-plans/completed/2026-12-04-offline-home-no-pull.md
+docs/releases.json
+package-lock.json
+package.json
+```
+(the plan, its verdict lines, and this close-out: the version lines, ROADMAP.md, docs/releases.json, docs/DEVICE-CHECKS.md.) Full npm test at 1e093a71 (the r2 delta is tests only): 13727 tests, 13697 pass, 17 fail, 13 skipped: the known local set only.
+Disclosed: the source lock on ptrListen is exact-text (a reformat breaks it; adversary r2 suggestion). Not device-verified: everything (jsdom only).

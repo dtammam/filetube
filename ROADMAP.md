@@ -1007,6 +1007,20 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 
 ## Shipped
 
+### v1.415.1 - Offline switches over on weak signal, no pull-down error, opens on Home (2026-12-04)
+
+- Dean's device report (TestFlight 0.23.0 (390), v1.415.0): "it works excellently", with three asks: on weak signal with
+  his always-on VPN the app never switched to the offline view (only Airplane mode did); a pull-down on the offline page
+  showed a connection error; the offline page opened on the Audio chip instead of Home with everything. Plan:
+  docs/exec-plans/completed/2026-12-04-offline-home-no-pull.md; the app side is filetube-ios v0.23.1
+  (docs/exec-plans/completed/2026-12-04-offline-auto-switch.md there).
+- Web: the pull-to-refresh rescan is not wired on the offline page (it POSTed /api/scan and toasted "Network error trigger
+  scanner."); offline-boot.js resets `filetube_modern_chip` to 'all' at each launch (the offline origin kept its own chip).
+- App (v0.23.1): checks the server itself (/api/host-info, 4 s per check) at launch (offline at 4 s with no answer, was
+  15 s), on return to the app, on a network change, after a failed page load and every 30 s; two failed checks in a row
+  open the offline view, never while something is playing or buffering (Dean's rulings: "unless playing", "4 seconds",
+  wait while buffering). Disclosed: an AVPlayer stall with no error holds the switch until the item errors, pauses or ends.
+
 ### v1.415.0 - Offline opens fast with no network; "back online" only when the server answers (2026-12-03)
 
 - Dean's device report (TestFlight 0.22.0 (375), v1.414.1, Airplane mode): the app sat on the spinner before the offline view,
