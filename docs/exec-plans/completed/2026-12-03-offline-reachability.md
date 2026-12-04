@@ -3,10 +3,10 @@ plan: offline-reachability
 harness: v2 · full (a new bridge event and capability on the offline host)
 branch: fix/offline-reachability
 anchor: spec
-status: Building
-next: Sonnet builders in both repos, then the gate, then v1.415.0 with iOS v0.23.0
+status: Shipped v1.415.0
+next: merge, tag v1.415.0, TestFlight 0.23.0, then Dean's v1.415.0 device checks
 design: Architect 2026-12-03 from Dean's device report and an Opus diagnosis; Dean: "Just go ahead now"
-gate: pending
+gate: APPROVED r3 @d540b73c+ios@b341242 by adversary, qa and security-brief
 builder: Sonnet subagents
 ---
 
@@ -61,3 +61,19 @@ Gate: CHANGES r2 @6872d64c+ios@e007957 - adversary (r1 W1 W2 W3 S1 S2 S4 fixed, 
 Gate: CHANGES r2 @6872d64c+ios@e007957 - qa (0 CRITICAL, 1 WARNING, 1 SUGGESTION; W4 full suite red 2/2: new ServerStateTests aStaleTrue..., theServerAnsweringLater..., whileBackgrounded... fail their 5 s waits under full-suite load (787/791 and 788/791, plus the known AV flake once) yet pass alone and in 12 subset runs, so the fake-sleep waits are load-fragile; S5 audio-drop gate at WebHost.swift ~431 not bound by ServerState/LaunchDecision/Contract/OfflineHost subset; r1 W1 W2 W3 S1 S2 S3 verified fixed, mutants I2b I8 I4 I10 now killed, I2a equivalent; Release builds ok, 27 and 24 warnings, none new)
 Gate: APPROVED r3 @d540b73c+ios@b341242 - adversary (W-r2-A fixed: reverting the close order fails closingDuringOfflinePlayback; early goOnline fixed: dropping freshAnswer plus passing true fails the two fresh-answer tests, 21 passed 3 failed in that combined run; S3 fixed: dropping cellular or wired each fails 1 of 42; nothing new found; unverified on device: availableInterfaces with a full-tunnel VPN over Wi-Fi)
 Gate: APPROVED r3 @d540b73c+ios@b341242 - qa (0 CRITICAL, 0 WARNING, 0 SUGGESTION; W4 fixed: my full iOS run 795/795 passed, 0 failed; S5 fixed: mutant guard true on the server audio-intent drop is killed by OfflineViewAudioSubscriptionTests, 2 fail; FileTube delta is a test only, offline-chrome 10/10; full npm test not rerun)
+
+## Close-out
+Shipped in v1.415.0 with filetube-ios v0.23.0. All three seats APPROVED r3 at d540b73c + ios@b341242. Bookkeeping after
+approval; `git diff --name-only d540b73c..HEAD` before this commit:
+```
+docs/DEVICE-CHECKS.md
+docs/exec-plans/active/2026-12-03-offline-reachability.md
+```
+(the v1.415.0 device-check lines and the r3 verdict lines.) Suites: FileTube `npm test` at a1125ee2 (later deltas a comment
+move and a test) 13723 tests, 13693 pass, 17 fail, 13 skipped: the known local set only. iOS at b341242: 795/795 (QA), 795/795
+and 794/795 (AVAudioPlayingTests.playingToAClipEndFiresNothingAndEndsOnce, untouched AVPlayer start flake).
+Found and fixed during the gate: an idle on-demand VPN (`requiresConnection`) and Wi-Fi with a VPN must load as today (the rule
+reads `availableInterfaces`); only a real FileTube answer counts; a stale true after the view opens; the server page taking
+the offline page's audio subscription (a v0.22.0 bug), and closing the view handing it the offline queue.
+Not device-verified (Dean): whether `availableInterfaces` lists Wi-Fi under his full-tunnel VPN (the first v1.415.0 device
+check), the real launch time, the banner timing.
