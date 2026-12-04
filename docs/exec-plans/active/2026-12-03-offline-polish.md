@@ -63,3 +63,6 @@ Full: Adversary (always), QA, Security-brief (a per-user file enters the device-
 ## Gate
 
 pending
+Gate: APPROVED r1 @06385095 - security-brief (both bundle routes compose per req.user.id after device-only auth, which rejects disabled, deleted and epoch-stale users; another user's sticker hash is a 404; raster-only sniff plus cap on stat and bytes; server mimes are a subset of iOS allowedMimes; page sources are constants, online path unchanged; filePath is a fixed label; INFO S1 stale cache entry for a deleted user is memory only, never served)
+Gate: CHANGES r1 @06385095 - qa (0 CRITICAL, 1 WARNING, 1 SUGGESTION; W1 stickerSources unbound, S1 default-logo kind shows the wide banner in the sticker frame)
+Gate: CHANGES r1 @06385095 - adversary (P1 holds on the real derived page via a home-card tap: base shows 2 description skel-lines plus Location shimmer, fix shows none for video and TV, no other shimmer; filePath label is inert everywhere; bundle per-user mutants killed; W1 offline default sticker is the wide banner wordmark, not the online favicon mark; W2 the real FileTube.data.stickerSources is unbound: mutating it to /favicon.svg, Dean's exact bug, stays green; S1 handler guard and LOGO_TYPES check unbound; S2 device-check wording: bundle refreshes only on a full page load)
