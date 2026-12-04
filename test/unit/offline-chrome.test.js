@@ -219,6 +219,12 @@ test('the back-online banner (R2): with serverState only serverState drives it; 
     assert.strictEqual(b(), false, 'wifi shows it');
     old.fake.emit({ v: 1, type: 'network', connection: 'other' });
     assert.strictEqual(b(), true, 'other hides it again');
+    old.fake.emit({ v: 1, type: 'network', connection: 'cellular' });
+    assert.strictEqual(b(), false, 'cellular shows it');
+    old.fake.emit({ v: 1, type: 'network', connection: 'none' });
+    old.fake.emit({ v: 1, type: 'network', connection: 'wired' });
+    assert.strictEqual(b(), false, 'wired shows it');
+    old.fake.emit({ v: 1, type: 'network', connection: 'other' });
     old.fake.emit({ v: 1, type: 'serverState', reachable: true });
     assert.strictEqual(b(), true, 'without the capability serverState is ignored here');
   } finally { await closeLater(old); }
