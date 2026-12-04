@@ -25,7 +25,7 @@ window.FileTubeHost = {
   bridge: 1,                       // the contract major version
   app: { name: 'filetube-ios', version: '0.1.0', build: '1' },
   platform: 'ios',                 // informational only; the web never branches on it
-  capabilities: ['orientation', 'haptics', 'battery', 'serverSettings', 'statusBar', 'network', 'downloads', 'mediaFetch', 'nativeAudio', 'nativeVideoAudio', 'nativeVideo', 'nativeVideoDock', 'nativeVideoPip', 'nativeTabBar', 'idleDisplay', 'offlineLibrary', 'offlineView'],
+  capabilities: ['orientation', 'haptics', 'battery', 'serverSettings', 'statusBar', 'network', 'downloads', 'mediaFetch', 'nativeAudio', 'nativeVideoAudio', 'nativeVideo', 'nativeVideoDock', 'nativeVideoPip', 'nativeTabBar', 'idleDisplay', 'offlineLibrary', 'offlineView', 'serverState'],
   post: function (msg) { window.webkit.messageHandlers.filetube.postMessage(msg); }
 };
 ```
@@ -315,6 +315,7 @@ address is a FileTube server and whether the bridge versions overlap, before loa
 
 | offlineLibrary | native owns the library, the files and the page it serves; the OFFLINE page asks (`library.subscribe`) and displays | public/js/offline-data.js (v1.413.0). Announced ONLY by the offline web view |
 | offlineView | native owns the setting and the mirrored values (per server, on the phone); the SERVER page decides what to mirror | public/js/prefs-sync.js (v1.413.0). Announced ONLY by the server web view while the app's "Offline view (beta)" setting is on |
+| serverState | native owns the truth of whether the configured server itself answers; the OFFLINE page only displays it (the back-online banner) | public/js/offline-view.js (x-revision 4). Announced ONLY by the offline web view |
 
 ## 6. Release of held capabilities
 
@@ -349,7 +350,7 @@ schema marks every type with `x-hosts` (`"server"`, `"offline"`, or both), and a
 | | Server host | Offline host |
 |---|---|---|
 | Origin it accepts messages from (main frame only) | the configured server | `filetube-offline://app` |
-| Capabilities it announces | the usual set, plus `offlineView` while the setting is on | `network`, `battery`, `nativeAudio`, `offlineLibrary` |
+| Capabilities it announces | the usual set, plus `offlineView` while the setting is on | `network`, `battery`, `nativeAudio`, `offlineLibrary`, `serverState` |
 | Types the web may send | every type EXCEPT `library.*` and `offline.goOnline` | `host.hello`, `host.ready`, `orientation.*`, `statusBar.*`, `haptics.*`, `display.*`, `battery.*`, `network.*`, `library.subscribe` / `unsubscribe`, `audio.*`, `downloads.remove`, `offline.goOnline` |
 | Dropped and logged | `library.*`, `offline.goOnline` | everything else: `downloads.add` / `subscribe` / `unsubscribe` / `show`, `host.openServerSettings`, `nav.bar`, `prefs.mirror`, and every future type (x-revision 3 moved `video.surface` and `video.pip` to the offline table, 7.1) unless the schema marks it `offline` |
 
@@ -395,3 +396,10 @@ picture). `audio.load` keeps its catalogue-only resolver. Artwork: the page keep
 `/albumart/:id`, `/tvthumb/:id`, `/podcastart/:subId` and `/tvposter/:showId` itself on `filetube-offline://app` (offline-api.md section 9), so no bridge type
 carries art.
 
+### 7.2 Server reachability (schema `x-revision` 4, add-only; plan 2026-12-03-offline-reachability R2)
+
+New capability `serverState` and new event `serverState { reachable: boolean }`, both OFFLINE host only (`x-hosts: ["offline"]`). `reachable: true` means the
+configured server itself answered (its web view committed a page, or `/api/host-info` succeeded); `false` means that is lost. It is never sent from a path change
+alone: a `network` event says a path exists (Wi-Fi, cellular, a tunnel), not that the server is there. When the host announces `serverState`, the offline page shows
+its "back online" banner ONLY on `serverState { reachable: true }` and hides it on `false`; `network` events no longer show it. A host that does not announce it (an
+older app) keeps the `network` behaviour, except that `connection` `none` and `other` both count as offline (only `wifi`, `cellular` and `wired` count as online).

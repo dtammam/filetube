@@ -11,7 +11,7 @@
 // comes back as DATA: an event is validated against EVENTS and ignored when it does not fit.
 (function (root) {
   var VERSION_RE = /^\d+\.\d+\.\d+/;
-  var CAPABILITIES = ['orientation', 'haptics', 'battery', 'serverSettings', 'statusBar', 'network', 'downloads', 'mediaFetch', 'nativeAudio', 'nativeVideoAudio', 'nativeVideo', 'nativeVideoDock', 'nativeVideoPip', 'nativeTabBar', 'idleDisplay', 'offlineLibrary', 'offlineView'];
+  var CAPABILITIES = ['orientation', 'haptics', 'battery', 'serverSettings', 'statusBar', 'network', 'downloads', 'mediaFetch', 'nativeAudio', 'nativeVideoAudio', 'nativeVideo', 'nativeVideoDock', 'nativeVideoPip', 'nativeTabBar', 'idleDisplay', 'offlineLibrary', 'offlineView', 'serverState'];
   // v1.387.0 offline playback (plan D5). The download kinds the web may ask for (the manifest's enum) and the
   // fields of one downloaded ITEM as native reports it: a `download` event, and each element of a
   // `downloadsSnapshot`. kind is always a single-item kind; an album or season add reports its MEMBERS, each
@@ -315,6 +315,8 @@
     navBarMetrics: { fields: { height: { is: 'number', min: 0, max: 400, req: true } } },
     // v1.413.0 offline view (the OFFLINE host only): every done row (track, podcastEpisode, video, tvEpisode), whole; the page REPLACES its view. A bad row is
     // dropped, never the snapshot (the array rule above); data must be 1.
+    // x-revision 4 (offline reachability, plan 2026-12-03-offline-reachability R2): the OFFLINE host only, capability serverState. true = the server itself answered.
+    serverState: { fields: { reachable: { is: 'boolean', req: true } } },
     librarySnapshot: { fields: { data: { eq: 1, req: true }, items: { is: 'array', req: true, max: 10000, items: { is: 'object', props: libraryRowFields() } }, storage: { is: 'object', req: true, props: libraryStorageFields() } } },
   };
 

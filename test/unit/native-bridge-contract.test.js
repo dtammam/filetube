@@ -433,8 +433,8 @@ test('conformance: the haptics.tick style enum agrees across schema, adapter and
   for (const st of schemaEnum) assert.ok(row.includes("'" + st + "'"), 'the doc row names ' + st);
 });
 
-test('x-revision 3: video.surface, video.pip and videoPip carry the offline host; the prefs.mirror key list and the libraryRow fields agree across schema and adapter', () => {
-  assert.equal(SCHEMA['x-revision'], 3);
+test('x-revision 3 (now 4): video.surface, video.pip and videoPip carry the offline host; the prefs.mirror key list and the libraryRow fields agree across schema and adapter', () => {
+  assert.equal(SCHEMA['x-revision'], 4);
   const out = SCHEMA.$defs.webToNative.oneOf, inn = SCHEMA.$defs.nativeToWeb.oneOf;
   for (const t of ['video.surface', 'video.pip']) assert.deepEqual(out.find((b) => b.properties.type.const === t)['x-hosts'], ['server', 'offline'], t);
   assert.deepEqual(inn.find((b) => b.properties.type.const === 'videoPip')['x-hosts'], ['server', 'offline']);
@@ -450,4 +450,15 @@ test('x-revision 3: video.surface, video.pip and videoPip carry the offline host
   assert.deepEqual(SCHEMA.$defs.libraryRow.properties.showId, { type: 'string', minLength: 1, maxLength: 512 });
   assert.deepEqual(EVENTS.librarySnapshot.fields.items.items.props.showId, { is: 'string', min: 1, max: 512 });
   for (const f of ['season', 'episode', 'showId', 'chapters', 'mime', 'discNumber']) assert.ok(rowProps.includes(f), f);
+});
+
+test('x-revision 4: serverState is an offline-only capability and event with one required boolean, agreeing across schema and adapter', () => {
+  assert.equal(SCHEMA['x-revision'], 4);
+  assert.ok(SCHEMA.$defs.host.properties.capabilities.items.enum.includes('serverState'));
+  assert.ok(CAPABILITIES.includes('serverState'));
+  const b = SCHEMA.$defs.nativeToWeb.oneOf.find((x) => x.properties.type.const === 'serverState');
+  assert.deepEqual(b['x-hosts'], ['offline']);
+  assert.deepEqual(b.required, ['reachable']);
+  assert.deepEqual(b.properties.reachable, { type: 'boolean' });
+  assert.deepEqual(EVENTS.serverState.fields, { reachable: { is: 'boolean', req: true } });
 });
