@@ -1007,6 +1007,17 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 
 ## Shipped
 
+### v1.414.1 - Offline polish: the watch page settles, the Pocket sticker shows (2026-12-03)
+
+- Dean's device run of v1.414.0 (iOS 0.22.0, build 375), 2026-12-03: "It worked beautifully ... a pretty goddamn premium
+  experience", with two bugs. Plan: docs/exec-plans/completed/2026-12-03-offline-polish.md.
+- The watch page painted the description and "About this file" only for a full record (size plus filePath); the offline
+  responder left filePath out, so the skeletons never cleared. Offline video records now carry the display label
+  "On this iPhone" (never a server path).
+- Pocket's sticker came from `/api/me/sticker` or `/favicon.svg`, neither in the bundle. The bundle now carries the device
+  token's own user's sticker as `brand/sticker` (raster only, 1 MiB, per user; another user's token never gets it, by
+  manifest or by hash), and offline Pocket falls back from the sticker to the logo, never a broken image. Online unchanged.
+
 ### v1.414.0 - Offline view, the full app: home grid, full players, Pocket, video (2026-12-03)
 
 - Dean (2026-12-03): offline, the app is "basically visually identical to the main app", limited to what is on the phone. Phases 2 and 3 in one
