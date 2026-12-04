@@ -193,3 +193,33 @@ test('offline-view.js sends no /api call of its own and the page leaves no scrip
     assert.deepStrictEqual(p.errors, []);
   } finally { await closeLater(p); }
 });
+
+test('the back-online banner (R2): with serverState only serverState drives it; without it (an older app) network does, and other counts as offline', async () => {
+  const withCap = boot({ capabilities: ['network', 'battery', 'nativeAudio', 'offlineLibrary', 'serverState'] });
+  try {
+    const b = () => withCap.w.document.getElementById('ov-banner').hidden;
+    assert.strictEqual(b(), true, 'starts hidden');
+    withCap.fake.emit({ v: 1, type: 'network', connection: 'wifi' });
+    assert.strictEqual(b(), true, 'a path change alone never shows it');
+    withCap.fake.emit({ v: 1, type: 'serverState', reachable: true });
+    assert.strictEqual(b(), false, 'reachable true shows it');
+    withCap.fake.emit({ v: 1, type: 'network', connection: 'none' });
+    assert.strictEqual(b(), false, 'a network event does not hide it either');
+    withCap.fake.emit({ v: 1, type: 'serverState', reachable: false });
+    assert.strictEqual(b(), true, 'reachable false hides it');
+  } finally { await closeLater(withCap); }
+  const old = boot();
+  try {
+    const b = () => old.w.document.getElementById('ov-banner').hidden;
+    old.fake.emit({ v: 1, type: 'network', connection: 'other' });
+    assert.strictEqual(b(), true, 'other keeps it hidden');
+    old.fake.emit({ v: 1, type: 'network', connection: 'none' });
+    assert.strictEqual(b(), true);
+    old.fake.emit({ v: 1, type: 'network', connection: 'wifi' });
+    assert.strictEqual(b(), false, 'wifi shows it');
+    old.fake.emit({ v: 1, type: 'network', connection: 'other' });
+    assert.strictEqual(b(), true, 'other hides it again');
+    old.fake.emit({ v: 1, type: 'serverState', reachable: true });
+    assert.strictEqual(b(), true, 'without the capability serverState is ignored here');
+  } finally { await closeLater(old); }
+});
