@@ -4934,6 +4934,13 @@ require('./lib/offline/bundle').registerRoutes(app, {
       return mime && Object.prototype.hasOwnProperty.call(CUSTOM_LOGO_TYPES, mime) ? { path: customLogoPath(variant), mime } : null;
     },
   },
+  // offline polish P2: the token's own user's sticker rides as brand/sticker. These close over consts declared further down (the sticker
+  // block); they run per request, long after startup, so no temporal-dead-zone read.
+  sticker: {
+    file: (userId) => stickerPath(userId),
+    sniff: (buf) => sniffStickerMime(buf),
+    get maxBytes() { return STICKER_MAX_BYTES; },
+  },
 });
 
 // Wave 7b (slice S10b): the custom-logo upload + reset moved VERBATIM to
