@@ -5,6 +5,14 @@ carries the version that introduced it. A release appends its checks here instea
 row; a line is deleted when Dean has confirmed it, and a line that fails becomes a bug (in the tracker or
 ROADMAP.md Planned > Bugs). Tracker row #284 points here for its open check (the v1.336 black picture, now the v1.361.0 checks).
 
+## Offline opens fast, honest "back online" (v1.415.0; needs iPhone app 0.23.0 or later)
+
+- [ ] v1.415.0 - Wi-Fi with your VPN on, the switch on: open the app. FileTube itself opens as before (not the offline page). If it opens the offline page on working Wi-Fi, report it: that is the one case the simulator could not test.
+- [ ] v1.415.0 - Airplane mode (Wi-Fi and cellular off, the VPN as you normally have it), quit the app, open it: the offline page appears in about a second, with no long spinner.
+- [ ] v1.415.0 - Still in Airplane mode, wait a minute on the offline page: no "back online" banner appears.
+- [ ] v1.415.0 - Turn Airplane mode off with the offline page open: within about a minute the banner appears; tap it and FileTube opens straight away, with no spinner.
+- [ ] v1.415.0 - Play a song on the offline page, then turn Airplane mode off: the offline player keeps updating (time and song) until you switch back; after switching, FileTube online shows what is playing.
+
 ## Offline polish (v1.414.1; app 0.22.0 or later)
 
 - [ ] v1.414.1 - Offline, open a downloaded video: the description area and "About this file" stop shimmering; Location reads "On this iPhone".
