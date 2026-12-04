@@ -42,7 +42,7 @@ beautifully ... a pretty goddamn premium experience", with two bugs, both screen
   capped, a (path, size, mtime) cache keyed per user, absent when the user has none; a changed sticker is a new bundle id.
   On the page, the sticker image source is read through the offline seam only when `FileTube.data` exists (only the
   offline page defines it), so online pages are byte-identical in behaviour: offline, a custom sticker uses `brand/sticker`
-  and the default logo kind uses the bundled logo (`brand/logo-light` / `brand/logo-dark`), never a broken image. No iOS
+  and the default logo kind uses the square FileTube mark as a static bundled PNG (`icons/icon-192.png`; the wide `brand/logo-*` wordmark is not the sticker), never a broken image. The bundle refreshes only on a full page load of the server page, not on an in-app Settings change. No iOS
   change: the path rule, the mime allow-list and the 16 MiB cap already admit it.
 
 ## Acceptance

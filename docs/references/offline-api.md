@@ -302,5 +302,6 @@ bytes `GET /api/me/sticker` serves; raster only, `image/png`, `image/jpeg` or `i
 1 MiB sticker cap, checked on the stat and on the bytes read). It is composed per request for that token's user and cached by user, path, size and mtime;
 a changed or removed sticker is a new bundle id, and a user with none has no `brand/sticker` entry. The by-hash route serves a sticker hash only to
 its owner (another user's token gets the same 404 as an unknown hash). The offline page (`FileTube.data.stickerSources`) tries `/brand/sticker` for a
-custom sticker, then the bundled logo for the page's mode (`/brand/logo-dark` or `/brand/logo-light`); the default logo kind uses the logo directly. It never
-asks for `/api/me/sticker` or `/favicon.svg`, and an image that 404s moves to the next candidate (none left: the image is removed, never a broken glyph).
+custom sticker, then the square FileTube mark `/icons/icon-192.png` (a static `image/png` bundle entry: the 192px PNG of the favicon mark the online page
+shows as `/favicon.svg`, which the bundle cannot carry); the default logo kind uses the mark directly. It never asks for `/api/me/sticker`, `/favicon.svg` or
+the wide `brand/logo-*` wordmark, and an image that 404s moves to the next candidate (none left: the image is removed, never a broken glyph).
