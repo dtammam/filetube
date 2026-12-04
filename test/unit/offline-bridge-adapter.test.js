@@ -98,7 +98,7 @@ test('the server-only list is explicit: downloads.add / subscribe / unsubscribe 
   const serverOnly = SCHEMA.$defs.webToNative.oneOf.filter((b) => !b['x-hosts'].includes('offline')).map((b) => b.properties.type.const).sort();
   assert.deepStrictEqual(serverOnly, ['downloads.add', 'downloads.show', 'downloads.subscribe', 'downloads.unsubscribe', 'host.openServerSettings', 'nav.bar', 'prefs.mirror']);
   const eventsOffline = SCHEMA.$defs.nativeToWeb.oneOf.filter((b) => b['x-hosts'].includes('offline')).map((b) => b.properties.type.const).sort();
-  assert.deepStrictEqual(eventsOffline, ['audioError', 'audioState', 'audioTick', 'battery', 'librarySnapshot', 'network', 'videoPip']);
+  assert.deepStrictEqual(eventsOffline, ['audioError', 'audioState', 'audioTick', 'battery', 'librarySnapshot', 'network', 'serverState', 'videoPip']);
 });
 
 test('the offline-only types (library.*, offline.goOnline, librarySnapshot) are never server-sendable, prefs.mirror never offline-sendable', () => {
@@ -106,6 +106,20 @@ test('the offline-only types (library.*, offline.goOnline, librarySnapshot) are 
   for (const t of ['library.subscribe', 'library.unsubscribe', 'offline.goOnline']) assert.deepStrictEqual(by(t)['x-hosts'], ['offline'], t);
   assert.deepStrictEqual(by('prefs.mirror')['x-hosts'], ['server']);
   assert.deepStrictEqual(SCHEMA.$defs.nativeToWeb.oneOf.find((b) => b.properties.type.const === 'librarySnapshot')['x-hosts'], ['offline']);
-  assert.strictEqual(SCHEMA['x-revision'], 3);
+  assert.deepStrictEqual(SCHEMA.$defs.nativeToWeb.oneOf.find((b) => b.properties.type.const === 'serverState')['x-hosts'], ['offline']);
+  assert.strictEqual(SCHEMA['x-revision'], 4);
   assert.ok(SCHEMA.$defs.host.properties.offlinePrefs);
+});
+
+test('serverState (x-revision 4): reachable must be a boolean, a bad one is dropped; the capability is only present when announced', () => {
+  const on = hostWith(['serverState']);
+  const got = [];
+  on.host.on('serverState', (s) => got.push(s.reachable));
+  on.fake.emit({ v: 1, type: 'serverState', reachable: true });
+  on.fake.emit({ v: 1, type: 'serverState', reachable: 'yes' });
+  on.fake.emit({ v: 1, type: 'serverState' });
+  on.fake.emit({ v: 1, type: 'serverState', reachable: false });
+  assert.deepStrictEqual(got, [true, false]);
+  assert.strictEqual(on.host.has('serverState'), true);
+  assert.strictEqual(hostWith(['offlineLibrary']).host.has('serverState'), false);
 });

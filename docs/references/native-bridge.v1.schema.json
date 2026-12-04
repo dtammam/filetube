@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/dtammam/filetube/docs/references/native-bridge.v1.schema.json",
   "title": "FileTube native bridge, contract v1",
-  "description": "The authority for the web UI <-> native host contract (docs/references/native-bridge.md explains it). Add-only within v1. x-revision 3 (offline view, full): video.surface, video.pip and videoPip gain the \"offline\" host (the watch player runs on the offline page; native restricts them to an offline session of a done video or tvEpisode row, see native-bridge.md); libraryRow gains optional season, episode, showId, chapters and mime (discNumber is now emitted); librarySnapshot carries video and tvEpisode rows; prefs.mirror's key list gains the six Pocket keys. x-revision 2 (v1.413.0): the offline view (library.*, offline.goOnline, prefs.mirror, librarySnapshot, host.offlinePrefs, capabilities offlineLibrary and offlineView) and the per-type x-hosts annotation: which web view may send (web to native) or receive (native to web) the type: \"server\" = the configured server's page, \"offline\" = the app's cached offline page. A type with no x-hosts is server-only.",
-  "x-revision": 3,
+  "description": "The authority for the web UI <-> native host contract (docs/references/native-bridge.md explains it). Add-only within v1. x-revision 4 (offline reachability): capability serverState and event serverState { reachable }, OFFLINE host only: true only when the configured server itself answered, never from a path change alone. x-revision 3 (offline view, full): video.surface, video.pip and videoPip gain the \"offline\" host (the watch player runs on the offline page; native restricts them to an offline session of a done video or tvEpisode row, see native-bridge.md); libraryRow gains optional season, episode, showId, chapters and mime (discNumber is now emitted); librarySnapshot carries video and tvEpisode rows; prefs.mirror's key list gains the six Pocket keys. x-revision 2 (v1.413.0): the offline view (library.*, offline.goOnline, prefs.mirror, librarySnapshot, host.offlinePrefs, capabilities offlineLibrary and offlineView) and the per-type x-hosts annotation: which web view may send (web to native) or receive (native to web) the type: \"server\" = the configured server's page, \"offline\" = the app's cached offline page. A type with no x-hosts is server-only.",
+  "x-revision": 4,
   "$defs": {
     "host": {
       "description": "window.FileTubeHost as injected by a native host before page scripts run.",
@@ -25,7 +25,7 @@
         "capabilities": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "type": "string", "enum": ["orientation", "haptics", "battery", "serverSettings", "statusBar", "network", "downloads", "mediaFetch", "nativeAudio", "nativeVideoAudio", "nativeVideo", "nativeVideoDock", "nativeVideoPip", "nativeTabBar", "idleDisplay", "offlineLibrary", "offlineView"] }
+          "items": { "type": "string", "enum": ["orientation", "haptics", "battery", "serverSettings", "statusBar", "network", "downloads", "mediaFetch", "nativeAudio", "nativeVideoAudio", "nativeVideo", "nativeVideoDock", "nativeVideoPip", "nativeTabBar", "idleDisplay", "offlineLibrary", "offlineView", "serverState"] }
         }
       }
     },
@@ -314,6 +314,15 @@
             "storage": { "$ref": "#/$defs/libraryStorage" }
           },
           "required": ["data", "items", "storage"]
+        },
+        {
+          "x-hosts": ["offline"],
+          "description": "offline reachability (OFFLINE host only, capability serverState): reachable is true only when the configured server itself answered (its web view committed a page or /api/host-info succeeded), false when that is lost. Never sent from a path change alone. The offline page drives its back-online banner only from this event when the capability is announced.",
+          "properties": {
+            "type": { "const": "serverState" },
+            "reachable": { "type": "boolean" }
+          },
+          "required": ["reachable"]
         }
       ]
     },

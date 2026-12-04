@@ -168,7 +168,11 @@
     paintLogo();
     new win.MutationObserver(paintLogo).observe(doc.documentElement, { attributes: true, attributeFilter: ['data-mode'] });
     data.onChange(known);
-    host.on('network', function (e) { if (els.banner) els.banner.hidden = e.connection === 'none'; });
+    // "Back online" means the server itself answered (plan 2026-12-03-offline-reachability R2). With the serverState capability ONLY that event drives the
+    // banner (a network event says a path exists, which a tunnel or a captive portal satisfies); an older app has no such event, so the network event
+    // stands in, and only wifi, cellular and wired count as online (none and other, a tunnel-only path, do not).
+    if (host.has('serverState')) host.on('serverState', function (e) { if (els.banner) els.banner.hidden = !e.reachable; });
+    else host.on('network', function (e) { if (els.banner) els.banner.hidden = !(e.connection === 'wifi' || e.connection === 'cellular' || e.connection === 'wired'); });
     host.post('network.subscribe');
     data.subscribe();
     win.addEventListener('pagehide', function () { data.unsubscribe(); host.post('network.unsubscribe'); });
