@@ -1,0 +1,54 @@
+---
+plan: offline-reachability
+harness: v2 · full (a new bridge event and capability on the offline host)
+branch: fix/offline-reachability
+anchor: spec
+status: Building
+next: Sonnet builders in both repos, then the gate, then v1.415.0 with iOS v0.23.0
+design: Architect 2026-12-03 from Dean's device report and an Opus diagnosis; Dean: "Just go ahead now"
+gate: pending
+builder: Sonnet subagents
+---
+
+# Offline: open fast with no network, and say "back online" only when the server answers (v1.415.0)
+
+Dean, 2026-12-03 (iPhone, TestFlight 0.22.0 (375), FileTube v1.414.1, Airplane mode with Wi-Fi and cellular off):
+(1) the app sits on the iOS spinner "for a while" before the offline view opens; (2) the offline page shows the
+"back online" banner when he is clearly offline, consistently.
+
+## Root causes (Opus diagnosis, code-read with file:line; device proof pending)
+
+1. The app never consults the network path before trying the server (filetube-ios WebHost.swift ~143, ~220, ~237-246: a
+   15 s first-load timer). A refused or "no internet" (-1009) failure returns at once, but a path that silently drops packets
+   waits the full 15 s. The likely trigger is Dean's WireGuard VPN, which keeps a tunnel up in Airplane mode with nothing
+   under it. Already disclosed as a known gap in the v1.414.0 plan.
+2. The banner's only driver is `offline-view.js` (`hidden = e.connection === 'none'`), fed by iOS NetworkMonitor, which maps
+   ANY satisfied path (including a tunnel-only path, `.other`) to a connection. So "some path exists" is shown as
+   "back online". Tapping it then retries the server with another 15 s spinner.
+
+## Design
+
+- **R1 (iOS, setting on, valid bundle).** At launch wait at most about 300 ms for the first path. If the path is
+  unsatisfied, or satisfied only through `other` or loopback interfaces (no Wi-Fi, cellular or wired), open the offline view
+  at once and keep loading the server quietly underneath on the existing retry schedule. With Wi-Fi, cellular or wired
+  present, today's behaviour (a LAN-only server on Wi-Fi without internet, captive portals). Setting off: exactly v0.22.0.
+- **R2 (both repos).** "Back online" means the server itself answered. Schema x-revision 4, add-only: capability
+  `serverState` and event `serverState { reachable: boolean }`, `x-hosts: ["offline"]`. iOS sends `reachable: true` only
+  when the server web view has committed a page or `/api/host-info` succeeds, checking on each path change and on the
+  existing backoff while the offline view is in the foreground; `false` when it is lost. The offline page drives the banner
+  ONLY from that event when the capability is announced; with an older app (no capability) it treats `connection` `none`
+  and `other` as offline. "Open FileTube" with the server page already loaded swaps straight back (no spinner).
+
+## Acceptance
+
+1. iOS: unsatisfied or tunnel-only path at launch opens the offline view with no 15 s timer; Wi-Fi waits as today;
+   setting off unchanged. Bound by tests.
+2. The banner never shows from a path change alone; it shows on `serverState { reachable: true }`; older-app fallback
+   treats `other` as offline. Bound by tests in both repos; the schema pinned byte-identical.
+3. Full npm test (known local set only); full iOS suite; Release builds.
+4. Device (Dean): Airplane mode with the VPN as he uses it: the offline view opens in about a second; no banner until the
+   server really answers.
+
+## Gate
+
+pending
