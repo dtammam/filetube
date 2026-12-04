@@ -3,10 +3,10 @@ plan: offline-home-no-pull
 harness: v2 · gate (the offline bundle's boot script changes; the online pull-to-refresh path is touched)
 branch: feat/offline-home-no-pull
 anchor: spec
-status: Gating
+status: Approved, waiting on the iOS gate and Dean's OK
 next: the gate (adversary, qa, security-brief), then Dean's OK for the release
 design: Architect 2026-12-04 from Dean's device report; no open decision
-gate: pending
+gate: APPROVED r2 @8e9f0bf4 by adversary, qa and security-brief
 builder: a Sonnet subagent under the FileTube Root
 ---
 
@@ -45,3 +45,11 @@ filetube-ios docs/exec-plans/active/2026-12-04-offline-auto-switch.md. The other
   test/unit/pull-to-refresh.test.js source-lock regexes follow `ptrListen`.
 
 ## Gate
+Gate: APPROVED r1 @1e093a71 - security-brief (static-only client change; bundle list and per-file hashes computed at startup, no regeneration; CSP script-src 'self', connect-src 'none' holds; no new request or untrusted storage read; INFO the offline marker is page-settable but only disables a convenience gesture; INFO loading /offline-view.html on the server origin resets that origin's chip, as the existing ft-modern-mode write already does)
+Gate: APPROVED r1 @1e093a71 - qa (0 CRITICAL, 1 WARNING, 2 SUGGESTION; A1 and A2 reverts go red; W1 the source lock no longer checked that ptrListen passes opts, so dropped signal/passive stayed green; S1 the toast selector may be vacuous; S2 (3b) punctuation, left as is)
+Gate: CHANGES r1 @1e093a71 - adversary (W1 the no-toast check queried .toast, ui.js builds .ui-toast, so it could not fail: measured with the guard forced false, Dean's "Network error trigger scanner." toast showed and the selector found nothing; S2 listeners bound offline survived (the isConnected guard keeps it inert); online leak, offline requests, chip order and route all checked, M1 M2 M4 M5 red)
+Gate: APPROVED r2 @8e9f0bf4 - security-brief (test-only delta, no production, bundle or CSP file changed)
+Gate: APPROVED r2 @8e9f0bf4 - qa (W1 and the toast suggestion fixed as prescribed; opts-dropped mutant red; toast check fails alone with A1 reverted)
+Gate: APPROVED r2 @8e9f0bf4 - adversary (W1 fixed, M7 toast-only mutant red; S2 fixed by a source lock, M3 and M6 red, M1 still red; SUGGESTION the lock is exact-text, a reformat breaks it; nothing new)
+
+Full npm test at 1e093a71 (the r2 delta is tests only): 13727 tests, 13697 pass, 17 fail, 13 skipped: the known local set only (NFC/NFD 4, pre-extract-audio 1, roku-compat and remux 4, ytdlp exit-grace 7, the docs hook 1).
