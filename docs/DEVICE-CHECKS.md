@@ -5,14 +5,19 @@ carries the version that introduced it. A release appends its checks here instea
 row; a line is deleted when Dean has confirmed it, and a line that fails becomes a bug (in the tracker or
 ROADMAP.md Planned > Bugs). Tracker row #284 points here for its open check (the v1.336 black picture, now the v1.361.0 checks).
 
+## Offline polish (v1.414.1; app 0.22.0 or later)
+
+- [ ] v1.414.1 - Offline, open a downloaded video: the description area and "About this file" stop shimmering; Location reads "On this iPhone".
+- [ ] v1.414.1 - Offline, open Pocket: your own sticker shows (or the FileTube logo if you never picked one), never an empty box with a question mark. Change the sticker online, open FileTube for a few seconds, go offline: the new one shows.
+
 ## Offline view, the full app (v1.414.0; needs iPhone app 0.22.0 or later)
 
 Setup: Downloads, then "Storage & Offline", then turn "Offline view (beta)" on and quit and reopen the app. Open FileTube once while online and signed in. Have downloaded at least an album, a podcast episode, a video and a TV episode (and one video of about 1 GB for the big-file check). Upload a logo in Settings first if you want to check the logo. Subtitles are not available offline on purpose (Dean's ruling): do not expect them.
 
 - [ ] v1.414.0 - D1 (find the setting): Downloads shows a "Storage & Offline" button, and the switch is the first thing on that page.
-- [ ] v1.414.0 - D2 (looks like FileTube): Airplane mode, quit the app, open it: you get the Modern home with your logo, your era and dark mode, a card for everything on the phone and nothing else, and the chips filter by kind. It shows in under 2 s (3 s at most).
-- [ ] v1.414.0 - D3 (music): tap a song: the same Now Playing as online with your skin. Pocket opens and looks the same (sticker, sideways, lighting). The lock screen controls work.
-- [ ] v1.414.0 - D4 (video and TV): tap a downloaded video: FileTube's watch page opens and the picture plays. Rotate to full screen, then back. The mini player stays when you go back to Home. A TV episode does the same.
+- [x] v1.414.0 - (Dean 2026-12-03: "It worked beautifully", screenshot) D2 (looks like FileTube): Airplane mode, quit the app, open it: you get the Modern home with your logo, your era and dark mode, a card for everything on the phone and nothing else, and the chips filter by kind. It shows in under 2 s (3 s at most).
+- [ ] v1.414.0 - (Dean 2026-12-03: Now Playing and the skin pass; the sticker was a broken image, fixed in v1.414.1, check again) D3 (music): tap a song: the same Now Playing as online with your skin. Pocket opens and looks the same (sticker, sideways, lighting). The lock screen controls work.
+- [ ] v1.414.0 - (Dean 2026-12-03: a downloaded video plays; full screen, PiP, the mini player and a TV episode not reported yet) D4 (video and TV): tap a downloaded video: FileTube's watch page opens and the picture plays. Rotate to full screen, then back. The mini player stays when you go back to Home. A TV episode does the same.
 - [ ] v1.414.0 - D5 (nothing leaks): there is no search, likes, subscribe, comments or other tabs; the bottom bar shows Home only. "Try the server again" goes back to FileTube when the server answers. With the switch OFF everything is exactly as in app 0.21.0.
 - [ ] v1.414.0 - D6 (logo): change the logo online, open FileTube, then go offline: the new logo shows.
 - [ ] v1.414.0 - S5 (locked for 5 minutes): start an album, lock the phone, leave it 5 minutes: it keeps playing and moves on to the next song. Switch to another app and back: still playing. (Not reported separately for v1.413.0.)
