@@ -74,7 +74,7 @@ const MAIN = fs.readFileSync(path.join(__dirname, '../../public/js/main.js'), 'u
 const CSS = fs.readFileSync(path.join(__dirname, '../../public/css/style.css'), 'utf8');
 
 // Slice out just the pull-to-refresh block for focused assertions.
-const PTR = MAIN.slice(MAIN.indexOf('const PULL_REFRESH_THRESHOLD_PX'), MAIN.indexOf("window.addEventListener('touchcancel'") + 120);
+const PTR = MAIN.slice(MAIN.indexOf('const PULL_REFRESH_THRESHOLD_PX'), MAIN.indexOf("ptrListen('touchcancel'") + 120);
 
 test('PTR SAFETY-LOCK: the pull handlers NEVER preventDefault — they ride native scroll/overscroll', () => {
   assert.doesNotMatch(PTR, /preventDefault/, 'preventDefault would break normal scrolling / the iOS bounce');
@@ -158,7 +158,7 @@ test('PTR (gate CRITICAL fix): the pull path is INERT while Home is cached — g
   assert.match(PTR, /!ptrIndicator\.isConnected/, 'touchstart bails when Home is not the live (connected) view');
   assert.match(PTR, /ptrArmed && ptrIndicator\.isConnected\) runRescan\(\{ fromPull: true \}\)/, 'release re-checks isConnected before the rescan');
   // Still signal-scoped so a FRESH home init never stacks a second listener set.
-  const listeners = (PTR.match(/window\.addEventListener\('touch\w+',[\s\S]*?\{ signal[^}]*\}\)/g) || []);
+  const listeners = (PTR.match(/ptrListen\('touch\w+',[\s\S]*?\{ signal[^}]*\}\)/g) || []);
   assert.ok(listeners.length >= 4, 'touchstart/move/end/cancel all signal-scoped (got ' + listeners.length + ')');
 });
 

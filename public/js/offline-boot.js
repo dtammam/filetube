@@ -6,6 +6,8 @@
 //      icon set the user chose online are the ones that show here (offline changes stay on this origin; the next mirror overwrites);
 //  (2) forces Modern (writes ft-modern-mode = on): without it the home renders an empty classic page;
 //  (3) clears ft-last-session before common.js reads it (maybeRestoreLastSession would location.replace to a deep path);
+//  (3b) resets the Modern home's chip filter (filetube_modern_chip) to 'all': this origin keeps its own storage, so a chip picked
+//      here once (Audio) would otherwise come back on every launch. The page always opens on Home with All; picks still work in-session;
 //  (4) history.replaceState to '/' keeping the router state (the entry path /offline-view.html is not a router route);
 //  (5) marks the page (html and body class "ft-offline-page") so css/offline.css scopes every rule to this page only.
 (function (w) {
@@ -22,6 +24,7 @@
     }
     w.localStorage.setItem('ft-modern-mode', 'on');
     w.localStorage.removeItem('ft-last-session');
+    w.localStorage.setItem('filetube_modern_chip', 'all');
   } catch (_) { /* storage blocked: the page still boots (Modern is also set on <html> below) */ }
   d.setAttribute('data-modern', 'on');
   d.classList.add('ft-offline', 'ft-offline-page');

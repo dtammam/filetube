@@ -3387,7 +3387,11 @@ const PreviewCards = (function () {
     ptrIndicator.className = 'ptr-indicator';
     ptrIndicator.setAttribute('aria-hidden', 'true');
     ptrIndicator.innerHTML = '<i class="icon-refresh"></i>';
-    root.appendChild(ptrIndicator);
+    // Offline view (the cached page the iPhone app shows with no network): a rescan has no server to reach, so the pull must do
+    // nothing there. offline-boot.js marks <html> before this runs; the indicator stays detached and no listener is bound.
+    const ptrOffline = document.documentElement.classList.contains('ft-offline-page');
+    const ptrListen = ptrOffline ? () => {} : (type, fn, opts) => window.addEventListener(type, fn, opts);
+    if (!ptrOffline) root.appendChild(ptrIndicator);
     let ptrStartY = null;   // non-null only while a pull that began AT THE TOP is live
     let ptrStartX = null;   // v1.86.1: X at start, to reject horizontal-dominant drags
     let ptrArmed = false;
@@ -3398,7 +3402,7 @@ const PreviewCards = (function () {
       ptrIndicator.classList.remove('visible', 'ready');
       ptrIndicator.style.removeProperty('--ptr-pull');
     }
-    window.addEventListener('touchstart', (e) => {
+    ptrListen('touchstart', (e) => {
       // Only a single-finger drag that begins at the very top is a pull. The
       // `ptrIndicator.isConnected` guard is the load-bearing one (gate CRITICAL):
       // these listeners live on `window`, and leaving Home CACHES the view node
@@ -3412,7 +3416,7 @@ const PreviewCards = (function () {
       ptrStartX = e.touches[0].clientX;
       ptrArmed = false;
     }, { signal, passive: true });
-    window.addEventListener('touchmove', (e) => {
+    ptrListen('touchmove', (e) => {
       if (ptrStartY === null || !e.touches || e.touches.length !== 1) return;
       // A pull is only valid while still pinned at the top; any real upward
       // scroll (scrollY > 0) cancels it so a normal scroll never shows the UI.
@@ -3446,8 +3450,8 @@ const PreviewCards = (function () {
       if (ptrStartY !== null && ptrArmed && ptrIndicator.isConnected) runRescan({ fromPull: true });
       ptrReset();
     }
-    window.addEventListener('touchend', ptrEnd, { signal, passive: true });
-    window.addEventListener('touchcancel', ptrEnd, { signal, passive: true });
+    ptrListen('touchend', ptrEnd, { signal, passive: true });
+    ptrListen('touchcancel', ptrEnd, { signal, passive: true });
 
     // Non-redirecting `/api/scan-status` poller for the rescan button --
     // mirrors setup.js's `pollAutomationScanStatus()` shape/cadence (fetch ->
