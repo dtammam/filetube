@@ -91,11 +91,15 @@
     }
     function videoListItem(r) {
       var o = videoBase(r), pct = pctOf(r);
-      o.channelAvatarUrl = ''; o.progress = posOf(r); o.progressPercent = pct; o.liked = false; o.watchState = watchState(pct);
+      o.filePath = LOCATION_LABEL; o.channelAvatarUrl = ''; o.progress = posOf(r); o.progressPercent = pct; o.liked = false; o.watchState = watchState(pct);
       return o;
     }
+    // The one key the responder adds that the server never sends on these records: a DISPLAY label (never a server path) so the watch page's
+    // isFullItem test (size and filePath) holds and its description and Location row settle (plan 2026-12-03-offline-polish P1).
+    var LOCATION_LABEL = 'On this iPhone';
     function videoDetail(r) {
       var o = videoBase(r), pct = pctOf(r);
+      o.filePath = LOCATION_LABEL;
       var ch = Array.isArray(r.chapters) ? r.chapters.map(function (c) { return { title: c.title, startTime: c.startSec }; }) : [];
       o.chapters = ch; o.chaptersSource = ch.length ? 'embedded' : null; o.chaptersEdited = false; o.chaptersVersion = '';
       o.progress = posOf(r); o.transcodeProgress = 0; o.audioProgress = 0; o.liked = false; o.watchState = watchState(pct);

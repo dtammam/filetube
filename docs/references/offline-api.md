@@ -295,4 +295,13 @@ Artwork has no server route and no bridge type: the app's scheme handler answers
 (query ignored, `done` rows of this origin only, anything else is a 404): `/thumbnail/:id` (the row with that id), `/albumart/:id` (a track id),
 `/tvthumb/:id` (a tvEpisode id), `/podcastart/:subId` (the first done podcastEpisode row whose `parentId` is that subscription) and `/tvposter/:showId` (the
 first done tvEpisode row whose `parentId` is that show). These are the SAME paths the online pages build (section 6), so the online code is unchanged.
-Storyboard previews and the custom sticker have no offline source.
+Storyboard previews have no offline source.
+
+The Pocket sticker is the one PER-USER bundle file: when the device token's own user has uploaded a sticker, the manifest lists `brand/sticker` (the
+bytes `GET /api/me/sticker` serves; raster only, `image/png`, `image/jpeg` or `image/webp` by the server's magic-byte sniffers, never SVG; at most the
+1 MiB sticker cap, checked on the stat and on the bytes read). It is composed per request for that token's user and cached by user, path, size and mtime;
+a changed or removed sticker is a new bundle id, and a user with none has no `brand/sticker` entry. The by-hash route serves a sticker hash only to
+its owner (another user's token gets the same 404 as an unknown hash). The offline page (`FileTube.data.stickerSources`) tries `/brand/sticker` for a
+custom sticker, then the square FileTube mark `/icons/icon-192.png` (a static `image/png` bundle entry: the 192px PNG of the favicon mark the online page
+shows as `/favicon.svg`, which the bundle cannot carry); the default logo kind uses the mark directly. It never asks for `/api/me/sticker`, `/favicon.svg` or
+the wide `brand/logo-*` wordmark, and an image that 404s moves to the next candidate (none left: the image is removed, never a broken glyph).

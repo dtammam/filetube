@@ -87,7 +87,7 @@ test('the id changes exactly when a file changes', () => {
 // ---- the page and the list agree ----------------------------------------------------------------------------
 
 test('the derived shells load exactly the files in the list (every <script src>, <link href> and stylesheet url() is listed; every listed file is loaded, lazy-loaded or the entry)', () => {
-  const loaded = new Set(['js/tv.js']); // common.js VIEW_SCRIPT_SRC: the one view script no shell names
+  const loaded = new Set(['js/tv.js', 'icons/icon-192.png']); // tv.js: common.js VIEW_SCRIPT_SRC, the one view script no shell names; icon-192.png: the default Pocket sticker (FileTube.data.stickerSources), an <img> set by script
   for (const html of Object.values(shellBuild.build().shells)) {
     for (const m of html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)) loaded.add(m[1].replace(/^\//, ''));
     for (const m of html.matchAll(/<link[^>]*\shref="([^"]+)"/g)) loaded.add(m[1].replace(/^\//, ''));

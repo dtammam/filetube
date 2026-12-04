@@ -425,3 +425,40 @@ test('v1.269 source-lock: the wheel scrubber wears the MEASURED tube (vertical s
   assert.ok(hex('t4') < hex('t9'), 'the 46% stop is DARKER than the base - a glass tube, not a gel lozenge (invert these and this reds)');
   assert.ok(hex('t0') > hex('t4'), 'and the top edge is lighter than it');
 });
+
+// ---- offline polish P2: the sticker image source goes through the offline seam ONLY when FileTube.data exists ----
+test('P2: online the sticker src is unchanged (custom -> /api/me/sticker?v=, logo -> /favicon.svg); offline it is the bundle paths', async () => {
+  await boot(async (dom) => {
+    assert.ok(sticker(dom).querySelector('img.mms-sticker-ic[src="/api/me/sticker?v=123"]'), 'online custom');
+  }, { sticker: { kind: 'custom', v: 123 } });
+  await boot(async (dom) => {
+    assert.ok(sticker(dom).querySelector('img.mms-sticker-ic[src="/favicon.svg"]'), 'online logo');
+    assert.strictEqual(sticker(dom).querySelector('img.mms-sticker-ic').getAttribute('data-fallbacks'), null);
+  });
+  const realSeam = (w) => require('../../public/js/offline-data.js').create(w); // the REAL stickerSources, not a stand-in
+  // online the guard keeps the error listener off: a failing image is left alone (src unchanged, no data-fallbacks)
+  await boot(async (dom) => {
+    const img = sticker(dom).querySelector('img.mms-sticker-ic');
+    img.dispatchEvent(new dom.window.Event('error'));
+    assert.strictEqual(img.getAttribute('src'), '/api/me/sticker?v=123');
+    assert.strictEqual(img.isConnected, true, 'online: no handler removes the image');
+    assert.strictEqual(img.getAttribute('data-fallbacks'), null);
+  }, { sticker: { kind: 'custom', v: 123 } });
+  await boot(async (dom, ctx) => {
+    dom.window.FileTube.data = realSeam(dom.window);
+    await ctx.reinit();
+    const img = sticker(dom).querySelector('img.mms-sticker-ic');
+    assert.strictEqual(img.getAttribute('src'), '/brand/sticker', 'offline custom -> brand/sticker');
+    assert.strictEqual(img.getAttribute('data-fallbacks'), '/icons/icon-192.png');
+    img.dispatchEvent(new dom.window.Event('error'));
+    assert.strictEqual(img.getAttribute('src'), '/icons/icon-192.png', 'a 404 moves to the FileTube mark');
+  }, { sticker: { kind: 'custom', v: 123 } });
+  await boot(async (dom, ctx) => {
+    dom.window.FileTube.data = realSeam(dom.window);
+    await ctx.reinit();
+    const img = sticker(dom).querySelector('img.mms-sticker-ic');
+    assert.strictEqual(img.getAttribute('src'), '/icons/icon-192.png', 'offline logo kind -> the bundled mark, never /favicon.svg');
+    for (let i = 0; i < 2; i++) img.dispatchEvent(new dom.window.Event('error'));
+    assert.strictEqual(img.isConnected, false, 'nothing left: the image is removed, no broken glyph');
+  });
+});

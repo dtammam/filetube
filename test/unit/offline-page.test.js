@@ -287,3 +287,66 @@ test('offline-data keeps the four kinds the page draws and nothing else (a snaps
     assert.strictEqual(p.w.FileTube.offlineData.item('book', 'b'), null);
   } finally { await closeLater(p); }
 });
+
+// P1 (plan 2026-12-03-offline-polish, acceptance 1): the DERIVED watch shell, booted with the real scripts, must settle: no skeleton-shimmer
+// stays, Location reads "On this iPhone" (the responder's display label), the description skeleton is hidden, the comments stay hidden.
+// The responder omitted filePath, so deriveWatchPaintPlan read every offline record as partial and the shimmer never cleared.
+async function watchPage(href, rows) {
+  const p = boot(); // the real router swaps the derived watch shell in, as a tap on a card does
+  p.fake.emit(SNAP(rows));
+  await tick(400);
+  await p.w.FileTube.navigate(href);
+  await tick(1200);
+  return p;
+}
+const settled = (p) => {
+  const d = p.w.document;
+  return {
+    shimmer: [...d.querySelectorAll('.skeleton-shimmer')].map((e) => e.id || e.className),
+    path: d.getElementById('file-path-text') && d.getElementById('file-path-text').textContent,
+    descSkelHidden: (() => { const s = d.getElementById('video-desc-skel'); return !s || s.hidden || s.style.display === 'none' || getComputedStyle0(p, s); })(),
+  };
+};
+function getComputedStyle0(p, el) { const cs = p.w.getComputedStyle(el); return cs.display === 'none' || cs.visibility === 'hidden'; }
+
+test('P1: an offline video watch page settles: no .skeleton-shimmer, Location "On this iPhone", description skeleton hidden, Location copy copies exactly the label, comments hidden', async () => {
+  const p = await watchPage('/watch.html?v=v1', [ROW({ id: 'v1', kind: 'video', title: 'Video', subtitle: 'Channel', album: undefined, durationSec: 100, bytes: 5000, addedAt: Date.now() - 86400000 })]);
+  try {
+    const s = settled(p);
+    assert.deepStrictEqual(s.shimmer, [], 'nothing keeps the shimmer');
+    assert.strictEqual(s.path, 'On this iPhone');
+    assert.strictEqual(s.descSkelHidden, true, 'the description skeleton is hidden');
+    const copied = [];
+    Object.defineProperty(p.w.navigator, 'clipboard', { configurable: true, value: { writeText: (t) => { copied.push(t); return Promise.resolve(); } } });
+    const btn = [...p.w.document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Copy the file path');
+    assert.ok(btn, 'the Location copy button exists');
+    btn.click();
+    await tick(100);
+    assert.deepStrictEqual(copied, ['On this iPhone'], 'Location copy copies the label and nothing else');
+    // jsdom loads no stylesheet: the offline sheet's own rule is what hides the section (display: none under html.ft-offline)
+    assert.match(fs.readFileSync(path.join(PUB, 'css', 'offline.css'), 'utf8'), /html\.ft-offline \.comments-section[^{]*\{[^}]*display:\s*none/, 'comments stay hidden offline');
+    assert.ok(p.w.document.documentElement.classList.contains('ft-offline'));
+    assert.deepStrictEqual(p.net, []);
+  } finally { await closeLater(p); }
+});
+
+test('P1: an offline TV episode watch page settles the same way: no .skeleton-shimmer, Location filled, description skeleton hidden', async () => {
+  const p = await watchPage('/watch.html?tv=tv1', [ROW({ id: 'tv1', kind: 'tvEpisode', title: 'TV Pilot', subtitle: 'TV Show', album: undefined, durationSec: 100, bytes: 5000, addedAt: 4 })]);
+  try {
+    const s = settled(p);
+    assert.deepStrictEqual(s.shimmer, [], 'nothing keeps the shimmer');
+    assert.ok(s.path && s.path.length > 0, 'Location is filled');
+    assert.strictEqual(s.descSkelHidden, true);
+  } finally { await closeLater(p); }
+});
+
+// ---- offline polish P2: the REAL FileTube.data.stickerSources on the real derived page ----
+test('P2: the real stickerSources: custom -> brand/sticker then the FileTube mark, logo -> the mark; never favicon.svg or /api/me/sticker', async () => {
+  const p = boot();
+  try {
+    const d = p.w.FileTube.data;
+    assert.deepStrictEqual(Array.from(d.stickerSources('custom')), ['/brand/sticker', '/icons/icon-192.png']);
+    assert.deepStrictEqual(Array.from(d.stickerSources('logo')), ['/icons/icon-192.png']);
+    for (const k of ['custom', 'logo', 'anything']) for (const u of d.stickerSources(k)) assert.ok(!/favicon\.svg|\/api\/me\/sticker|brand\/logo-/.test(u), u);
+  } finally { await closeLater(p); }
+});

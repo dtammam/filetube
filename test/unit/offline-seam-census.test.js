@@ -32,6 +32,7 @@ test('no online shell loads the offline data seam, the offline fetch, the derive
   }
 });
 
+// skin-surface.js: 1 (offline polish P2): the Pocket sticker reads FileTube.data.stickerSources so the offline image is a bundle path, never /api/me/sticker or /favicon.svg
 test('the FileTube.data read sites in the shared modules are exactly these (a new read is a reviewed change)', () => {
   const found = {};
   for (const f of fs.readdirSync(path.join(PUB, 'js')).filter((n) => n.endsWith('.js') && !/^offline-/.test(n))) {
@@ -39,7 +40,7 @@ test('the FileTube.data read sites in the shared modules are exactly these (a ne
     const n = (src.match(/FileTube\.data\b/g) || []).length;
     if (n) found[f] = n;
   }
-  assert.deepStrictEqual(found, { 'native-audio.js': 2, 'player.js': 1 });
+  assert.deepStrictEqual(found, { 'native-audio.js': 2, 'player.js': 1, 'skin-surface.js': 1 });
 });
 
 // ---- never the real fetch ----

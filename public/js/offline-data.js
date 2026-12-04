@@ -145,6 +145,13 @@
       progressFor: progressFor,
       noServerQueue: true,
       remove: remove,
+      // The Pocket sticker's image sources, best first (offline polish P2): the page cannot ask the bundle what it holds, so it tries each in
+      // turn (an <img> that 404s moves to the next). A custom sticker is the user's own brand/sticker, then the FileTube mark; the default
+      // logo kind is the mark: /icons/icon-192.png, the 192px PNG of the same square favicon mark the online page shows (the bundle never
+      // carries SVG, and brand/logo-* is the wide wordmark). Never /api/me/sticker or /favicon.svg: neither is in the bundle.
+      stickerSources: function (kind) {
+        return kind === 'custom' ? ['/brand/sticker', '/icons/icon-192.png'] : ['/icons/icon-192.png'];
+      },
     };
     startWait();
     return data;
