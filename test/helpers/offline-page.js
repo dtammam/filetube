@@ -12,8 +12,10 @@ const PAGE = fs.readFileSync(path.join(PUB, 'offline-view.html'), 'utf8');
 
 function boot(opts = {}) {
   const html = PAGE.replace(/<script[\s\S]*?<\/script>/g, '');
-  const dom = new JSDOM(html, { url: 'http://localhost/offline-view.html', runScripts: 'dangerously', pretendToBeVisual: true });
+  const dom = new JSDOM(html, { url: opts.url || 'http://localhost/offline-view.html', runScripts: 'dangerously', pretendToBeVisual: true });
   const w = dom.window;
+  if (opts.seedStorage) for (const k of Object.keys(opts.seedStorage)) w.localStorage.setItem(k, opts.seedStorage[k]);
+  if (opts.dataModern) w.document.documentElement.setAttribute('data-modern', 'on');
   w.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
   const net = [];
   // The REAL network fetch, recorded: offline-fetch.js replaces window.fetch before any other script runs and must never call this one
