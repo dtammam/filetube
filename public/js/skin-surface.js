@@ -2681,9 +2681,18 @@
     }
     function stickerSize() { var s = readStickerPref().size; return STICKER_SIZES.indexOf(s) >= 0 ? s : 'default'; }
     function stickerTilt() { var t = readStickerPref().tilt; return STICKER_TILTS.indexOf(t) >= 0 ? t : 'left'; }
+    // The offline page (and only it) defines FileTube.data; its stickerSources(kind) lists the bundle paths to try, best first. Online: null.
+    function offlineStickerSources(kind) {
+      try {
+        var d = window.FileTube && window.FileTube.data;
+        return d && typeof d.stickerSources === 'function' ? d.stickerSources(kind) : null;
+      } catch (_) { return null; }
+    }
     function stickerIconHtml() {
       var p = readStickerPref();
       if (p.kind === 'emoji' && p.value) return '<span class="mms-sticker-emoji" aria-hidden="true">' + escapeHtml(p.value) + '</span>';
+      var off = offlineStickerSources(p.kind === 'custom' ? 'custom' : 'logo');
+      if (off && off.length) return '<img class="mms-sticker-ic" src="' + escapeHtml(off[0]) + '"' + (off.length > 1 ? ' data-fallbacks="' + escapeHtml(off.slice(1).join(' ')) + '"' : '') + ' alt="" />';
       if (p.kind === 'custom') return '<img class="mms-sticker-ic" src="/api/me/sticker' + (p.v ? '?v=' + encodeURIComponent(p.v) : '') + '" alt="" />';
       return '<img class="mms-sticker-ic" src="/favicon.svg" alt="" />';
     }
@@ -3024,6 +3033,16 @@
       closeStickerMenu(); // a repaint (an auto-advance, a skin change) replaces the surface the open sheet describes: it closes, as the popover did
       wrap.innerHTML =
         '<button type="button" class="mms-sticker' + imgCls + szCls + tiltCls + '" data-skin-sticker aria-haspopup="true" aria-expanded="false" aria-label="Player options">' + stickerIconHtml() + '</button>';
+      // Offline: a bundle path that 404s moves to the next candidate; when none is left the image is removed (never a broken-image glyph).
+      var stickerImg = wrap.querySelector('img[data-fallbacks], img.mms-sticker-ic');
+      if (stickerImg && offlineStickerSources('logo')) {
+        stickerImg.addEventListener('error', function () {
+          var rest = (stickerImg.getAttribute('data-fallbacks') || '').split(' ').filter(Boolean);
+          if (!rest.length) { if (stickerImg.parentNode) stickerImg.parentNode.removeChild(stickerImg); return; }
+          stickerImg.setAttribute('data-fallbacks', rest.slice(1).join(' '));
+          stickerImg.src = rest[0];
+        });
+      }
       // v1.408.0 (gate r1 qa S3): before Hold's dim layer, so the dim (the same local z) paints over it by DOM order
       var dimLayer = panel.querySelector('.ip-dim');
       if (dimLayer && dimLayer.parentNode === panel) panel.insertBefore(wrap, dimLayer); else panel.appendChild(wrap);

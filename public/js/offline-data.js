@@ -145,6 +145,15 @@
       progressFor: progressFor,
       noServerQueue: true,
       remove: remove,
+      // The Pocket sticker's image sources, best first (offline polish P2): the page cannot ask the bundle what it holds, so it tries each in
+      // turn (an <img> that 404s moves to the next). A custom sticker is the user's own brand/sticker, then the logo; the default logo kind is
+      // the bundled logo for the page's mode, then the other mode's. Never /api/me/sticker or /favicon.svg: neither is in the bundle.
+      stickerSources: function (kind) {
+        var dark = false;
+        try { dark = win.document.documentElement.getAttribute('data-mode') === 'dark'; } catch (_) { dark = false; }
+        var logos = dark ? ['/brand/logo-dark', '/brand/logo-light'] : ['/brand/logo-light', '/brand/logo-dark'];
+        return kind === 'custom' ? ['/brand/sticker'].concat(logos) : logos;
+      },
     };
     startWait();
     return data;
