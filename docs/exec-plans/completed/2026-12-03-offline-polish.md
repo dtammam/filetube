@@ -3,10 +3,10 @@ plan: offline-polish
 harness: v2 · full (the offline bundle gains a per-user file; the offline responder changes a served shape)
 branch: fix/offline-polish
 anchor: spec
-status: Building
-next: two Sonnet builders (P1 watch metadata, P2 sticker), then the gate, then v1.414.1
+status: Shipped v1.414.1
+next: merge, tag v1.414.1, then Dean's v1.414.1 device checks
 design: Architect 2026-12-03 from Dean's device report; no decision for Dean (both are bugs against what v1.414.0 promised)
-gate: pending
+gate: APPROVED r2 @ab28734a by adversary, qa and security-brief
 builder: Sonnet subagents under the FileTube Root
 ---
 
@@ -69,3 +69,13 @@ Gate: CHANGES r1 @06385095 - adversary (P1 holds on the real derived page via a 
 Gate: APPROVED r2 @ab28734a - security-brief (delta 06385095..ab28734a touches no server.js, bundle.js or auth code: sticker composer and both routes unchanged; icons/icon-192.png is a static shared 18 KB PNG, image/png in iOS allowedMimes, 50 of 64 files; stickerSources now returns constant paths only)
 Gate: APPROVED r2 @ab28734a - qa (0 CRITICAL, 0 WARNING, 0 SUGGESTION; W1 and S1 fixed as prescribed)
 Gate: APPROVED r2 @ab28734a - adversary (W1 fixed: default sticker is icons/icon-192.png, the square mark, bundled and path-legal; W2 bound: real stickerSources mutated to favicon, banner or no brand/sticker all go red; S1 bound: online handler and svg LOGO_TYPES mutants killed; S2 wording now quit and reopen; dropping the icon from the bundle list goes red; 109 targeted tests green; full suite per coordinator, not rerun)
+
+## Close-out
+Shipped in v1.414.1 (FileTube only; no app change). All three seats APPROVED r2 at ab28734a. Bookkeeping after approval;
+`git diff --name-only ab28734a..HEAD` before this commit:
+```
+docs/exec-plans/active/2026-12-03-offline-polish.md
+```
+Full npm test at ab28734a: 13720 tests, 13690 pass, 17 fail, 13 skipped (no ffmpeg binary): the known local set only.
+Disclosed: a deleted user's sticker cache entry stays in memory until restart (never served: the device token is refused);
+the real WKWebView image fallback is not device-verified (jsdom loads no images).
