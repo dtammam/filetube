@@ -1007,6 +1007,17 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 
 ## Shipped
 
+### v1.415.0 - Offline opens fast with no network; "back online" only when the server answers (2026-12-03)
+
+- Dean's device report (TestFlight 0.22.0 (375), v1.414.1, Airplane mode): the app sat on the spinner before the offline view,
+  and the page offered "back online" while he was offline. Plan: docs/exec-plans/completed/2026-12-03-offline-reachability.md.
+- Root cause (code-read; device proof pending): the app tried the server before looking at the network path, and a path
+  that silently drops packets (likely the VPN tunnel kept up in Airplane mode) waited the full 15 s first-load timeout; the
+  banner meant "some path exists" (a tunnel-only path counts), not "the server answered".
+- Bridge (add-only, schema `x-revision` 4): capability and event `serverState { reachable }`, offline host only, sent by the
+  app only when the server itself answered. The offline page's banner follows only that event; with an older app it treats
+  a tunnel-only (`other`) path as offline. Pairs with iOS v0.23.0 (the fast launch decision and the event).
+
 ### v1.414.1 - Offline polish: the watch page settles, the Pocket sticker shows (2026-12-03)
 
 - Dean's device run of v1.414.0 (iOS 0.22.0, build 375), 2026-12-03: "It worked beautifully ... a pretty goddamn premium
