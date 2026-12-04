@@ -315,9 +315,9 @@
     navBarMetrics: { fields: { height: { is: 'number', min: 0, max: 400, req: true } } },
     // v1.413.0 offline view (the OFFLINE host only): every done row (track, podcastEpisode, video, tvEpisode), whole; the page REPLACES its view. A bad row is
     // dropped, never the snapshot (the array rule above); data must be 1.
+    librarySnapshot: { fields: { data: { eq: 1, req: true }, items: { is: 'array', req: true, max: 10000, items: { is: 'object', props: libraryRowFields() } }, storage: { is: 'object', req: true, props: libraryStorageFields() } } },
     // x-revision 4 (offline reachability, plan 2026-12-03-offline-reachability R2): the OFFLINE host only, capability serverState. true = the server itself answered.
     serverState: { fields: { reachable: { is: 'boolean', req: true } } },
-    librarySnapshot: { fields: { data: { eq: 1, req: true }, items: { is: 'array', req: true, max: 10000, items: { is: 'object', props: libraryRowFields() } }, storage: { is: 'object', req: true, props: libraryStorageFields() } } },
   };
 
   function fieldOk(spec, v) {
