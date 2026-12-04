@@ -339,3 +339,14 @@ test('P1: an offline TV episode watch page settles the same way: no .skeleton-sh
     assert.strictEqual(s.descSkelHidden, true);
   } finally { await closeLater(p); }
 });
+
+// ---- offline polish P2: the REAL FileTube.data.stickerSources on the real derived page ----
+test('P2: the real stickerSources: custom -> brand/sticker then the FileTube mark, logo -> the mark; never favicon.svg or /api/me/sticker', async () => {
+  const p = boot();
+  try {
+    const d = p.w.FileTube.data;
+    assert.deepStrictEqual(Array.from(d.stickerSources('custom')), ['/brand/sticker', '/icons/icon-192.png']);
+    assert.deepStrictEqual(Array.from(d.stickerSources('logo')), ['/icons/icon-192.png']);
+    for (const k of ['custom', 'logo', 'anything']) for (const u of d.stickerSources(k)) assert.ok(!/favicon\.svg|\/api\/me\/sticker|brand\/logo-/.test(u), u);
+  } finally { await closeLater(p); }
+});

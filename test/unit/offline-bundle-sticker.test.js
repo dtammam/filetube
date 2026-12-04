@@ -83,6 +83,15 @@ test('sticker: a non-raster (svg, text), an oversize, an empty and a vanished fi
   } finally { r.done(); }
 });
 
+test('sticker: a sniffer that answers a non-allow-listed mime (svg) is refused by the LOGO_TYPES re-check', () => {
+  const r = rig();
+  try {
+    const p = r.put(1, PNG(100));
+    assert.strictEqual(bundle.createStickerComposer({ file: () => p, sniff: () => 'image/svg+xml', maxBytes: CAP })(1), null);
+    assert.ok(bundle.createStickerComposer({ file: () => p, sniff: () => 'image/png', maxBytes: CAP })(1));
+  } finally { r.done(); }
+});
+
 test('sticker: a file swapped for an oversize one between the stat and the read is skipped (cap on the bytes read)', () => {
   const r = rig();
   try {
