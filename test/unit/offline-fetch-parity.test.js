@@ -151,8 +151,8 @@ const CASES = {
   '/api/podcasts/pins': { how: 'REAL', real: '/api/podcasts/pins', serverOnly: [] },
   '/api/videos/:id/comments': { how: 'REAL', real: '/api/videos/vid1/comments', serverOnly: [] },
   '/api/channels': { how: 'REAL', real: '/api/channels', serverOnly: [] },
-  '/api/videos': { how: 'REAL', real: '/api/videos?limit=60', ask: '/api/videos?limit=60', serverOnly: ['filePath', 'storyboard', 'hasPreview'] },
-  '/api/videos/:id': { how: 'REAL', real: '/api/videos/vid1', serverOnly: ['filePath', 'storyboard', 'hasPreview'] },
+  '/api/videos': { how: 'REAL', real: '/api/videos?limit=60', ask: '/api/videos?limit=60', serverOnly: ['storyboard', 'hasPreview'], note: 'filePath is present with a DISPLAY value: see the named exception test' },
+  '/api/videos/:id': { how: 'REAL', real: '/api/videos/vid1', serverOnly: ['storyboard', 'hasPreview'], note: 'filePath: see the named exception test' },
   '/api/progress/:id': { how: 'REAL', real: '/api/progress/vid1', serverOnly: [] },
   '/api/tv/episode/:id': { how: 'REAL', real: '/api/tv/episode/ep1', serverOnly: [] },
   '/api/tv/:showId': { how: 'REAL', real: '/api/tv/sh1', ask: '/api/tv/sh1', serverOnly: ['codec', 'audioCodec'] },
@@ -215,6 +215,23 @@ for (const [name, c] of Object.entries(CASES)) {
     assert.deepStrictEqual(out, [], `${name}: ${out.join('; ')}`);
   });
 }
+
+// THE named exception (plan 2026-12-03-offline-polish P1): the key is the server's own, the VALUE is not. The server's filePath is a path on the
+// Mac; the responder sends the display label 'On this iPhone' instead, so no server path reaches the phone, and the watch page's
+// deriveWatchPaintPlan (full record = size AND filePath) settles the description and Location row instead of shimmering forever.
+test('named exception: a video record carries filePath "On this iPhone" (a display label, never a path), on the detail and every list row; nothing else of the sort', async () => {
+  const { ask } = responder();
+  const one = await ask('/api/videos/vid1');
+  assert.strictEqual(one.body.filePath, 'On this iPhone');
+  assert.strictEqual(typeof one.body.size, 'number');
+  const list = await ask('/api/videos?limit=60');
+  assert.ok(list.body.items.length > 0);
+  for (const it of list.body.items) assert.strictEqual(it.filePath, 'On this iPhone');
+  const ep = await ask('/api/tv/episode/ep1');
+  assert.ok(!('filePath' in ep.body), 'the TV episode route never sends one (the server does not either); its page paints from fileName');
+  const real = await get('/api/videos/vid1');
+  assert.notStrictEqual(real.body.filePath, 'On this iPhone', 'the server sends its real path');
+});
 
 test('HAND: the offline-only grid kinds (the server grid has no music or Shows rows) carry the search-card shapes main.js reads', async () => {
   const { ask } = responder();
