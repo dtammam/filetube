@@ -69,7 +69,12 @@ test('espeak-ng: config reports available with engine espeak-ng, and ensure->rea
   assert.strictEqual(cfg.available, true);
   assert.strictEqual(cfg.engine, 'espeak-ng');
 
-  await fetch(`${base}/book/${bookId}/tts/0/ensure`, { method: 'POST' });
+  const ensured = await (await fetch(`${base}/book/${bookId}/tts/0/ensure`, { method: 'POST' })).json();
+  // v1.416.0 (R6): the espeak-ng key is the SAME raw string as before the openai
+  // engine joined, so every existing cached chapter stays valid.
+  const { READER_TTS_REV } = require('../../lib/books/tts-chunk');
+  const expectedKey = require('node:crypto').createHash('sha1').update(`${bookId}:0:espeak-ng:en:1:${READER_TTS_REV}`).digest('hex');
+  assert.strictEqual(ensured.key, expectedKey, 'espeak-ng cache key unchanged');
   const deadline = Date.now() + 4000;
   let status = { status: 'pending' };
   while (Date.now() < deadline) {

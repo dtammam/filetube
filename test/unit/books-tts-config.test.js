@@ -87,6 +87,7 @@ test('v1.416.0 openai: missing URL, empty strings, or a non-http URL => not lit'
   assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'file:///etc/passwd' })), false);
   assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'kokoro:8880/v1' })), false);
   assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'http://' })), false);
+  assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'http://u:sk-x@k:8880/v1' })), false, 'credentials in the URL');
   assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'http://k:8880/v1', FILETUBE_TTS_OPENAI_VOICE: '  ' })), false, 'blank voice');
   const c = parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'http://k:8880/v1', FILETUBE_TTS_OPENAI_MODEL: '', FILETUBE_TTS_OPENAI_KEY: '' });
   assert.strictEqual(c.openaiModel, 'tts-1', 'empty model => default');

@@ -1664,7 +1664,52 @@ exec('ffmpeg -version', (error) => {
 const ttsConfig = booksTtsConfig.parseTtsConfig(process.env);
 let ttsEngineAvailable = false;
 let ttsEngineVersion = null; // v1.41.0: shown on the Stats About section (espeak-ng only; see parseEngineVersion)
+// v1.416.0: the host the openai engine talks to, for log lines. `URL.host` is
+// hostname:port only - never the userinfo, path or query - and the key is never
+// part of the URL (it rides the Authorization header), so a log stays key-free.
+function ttsOpenAiHost() {
+  try { return new URL(ttsConfig.openaiUrl).host; } catch (_) { return '(invalid URL)'; }
+}
+// v1.416.0 (R5): the openai engine is lit when URL + voice are set AND one boot
+// probe gets ANY HTTP answer from <base>/models within 5 s (a 401/404 still
+// proves a server is there: Kokoro answers /v1/models, others may not). A
+// connection error or timeout leaves it dark with ONE log line naming the host.
+// Later outages do not flip this flag: that chapter fails and the next ensure
+// retries (R5). Returns the probe promise so a test can await it.
+function probeTtsServer() {
+  if (!booksTtsConfig.openaiConfigured(ttsConfig)) {
+    const missing = [!ttsConfig.openaiUrl && 'FILETUBE_TTS_OPENAI_URL (an http(s) URL)', !ttsConfig.openaiVoice && 'FILETUBE_TTS_OPENAI_VOICE'].filter(Boolean).join(' and ');
+    console.log(`TTS: engine 'openai' needs ${missing} -- "Listen from Here" disabled (books still work).`);
+    return Promise.resolve(false);
+  }
+  const req = booksTtsEngine.buildOpenAiProbeRequest({ url: ttsConfig.openaiUrl, key: ttsConfig.openaiKey });
+  return fetch(req.url, { ...req.init, signal: AbortSignal.timeout(TTS_OPENAI_PROBE_TIMEOUT_MS) })
+    .then((res) => {
+      if (res.body) res.body.cancel().catch(() => {});
+      ttsEngineAvailable = true;
+      const hint = (res.status === 401 || res.status === 403) ? ' (it answered the probe with HTTP ' + res.status + ': check FILETUBE_TTS_OPENAI_KEY)' : '';
+      console.log(`TTS engine 'openai' at ${ttsOpenAiHost()} is reachable -- "Listen from Here" enabled${hint}.`);
+      return true;
+    })
+    .catch((err) => {
+      // The reason is a code or an error NAME only (never err.message or the
+      // URL): key-free and userinfo-free by construction.
+      const reason = (err && err.cause && err.cause.code) || (err && err.name) || 'error';
+      console.log(`TTS engine 'openai' at ${ttsOpenAiHost()} is unreachable (${reason}) -- "Listen from Here" disabled (books still work).`);
+      return false;
+    });
+}
+const TTS_OPENAI_PROBE_TIMEOUT_MS = 5000;
+// v1.416.0 (R7): one block's request, body read included, must finish within
+// this; a hung server fails that chapter instead of wedging the worker.
+const TTS_OPENAI_BLOCK_TIMEOUT_MS = Number(process.env.FILETUBE_TTS_OPENAI_TIMEOUT_MS) || 120000;
+// v1.416.0 (R7): the most audio one block may return. Kokoro's 24 kHz mono
+// 16-bit WAV is 48 KB/s, so 64 MB is ~23 minutes for ONE paragraph: far past any
+// real block, small enough that a broken server cannot fill the disk.
+const TTS_OPENAI_MAX_BYTES = Number(process.env.FILETUBE_TTS_OPENAI_MAX_BYTES) || 64 * 1024 * 1024;
+const ttsServerProbe = ttsConfig.engine === 'openai' ? probeTtsServer() : null;
 (function probeTtsEngine() {
+  if (ttsConfig.engine === 'openai') return; // probed over HTTP above, no binary
   const bin = booksTtsConfig.activeBin(ttsConfig);
   // `--version` may be unknown to a given engine build; ONLY a spawn failure
   // (ENOENT: not installed) disqualifies it. A binary that runs but exits
@@ -1716,9 +1761,14 @@ function ttsSettings() {
 // The cache key folds in engine/voice/rate/ttsRev, so a settings change
 // transparently re-synthesizes into a NEW file and the old one ages out; a
 // block-rule change (READER_TTS_REV) invalidates every cached chapter.
+// v1.416.0 (R6): the openai engine folds in its model AND voice (JSON-encoded
+// so a ':' inside either cannot collide two configs); the server URL is NOT in
+// the key, so moving the server keeps the cache. espeak-ng and piper build the
+// exact same raw string as before, so their existing caches stay valid.
 function ttsCacheKey(bookId, spineIndex) {
   const s = ttsSettings();
-  const voice = ttsConfig.engine === 'espeak-ng' ? ttsConfig.espeakVoice : (s.voice || '');
+  const voice = ttsConfig.engine === 'espeak-ng' ? ttsConfig.espeakVoice
+    : (ttsConfig.engine === 'openai' ? JSON.stringify([ttsConfig.openaiModel, ttsConfig.openaiVoice]) : (s.voice || ''));
   const rate = booksTtsEngine.clampRate(s.rate);
   const raw = `${bookId}:${spineIndex}:${ttsConfig.engine}:${voice}:${rate}:${booksTtsChunk.READER_TTS_REV}`;
   return crypto.createHash('sha1').update(raw).digest('hex');
@@ -1809,9 +1859,88 @@ function processTtsQueue() {
     });
 }
 
+// v1.416.0 (R7): make a server's error body safe to log: drop the key wherever
+// it appears (a server that echoes the request headers), flatten control
+// characters, and cut it to a short tail-free snippet.
+function ttsScrubServerText(text) {
+  let t = String(text || '');
+  if (ttsConfig.openaiKey) t = t.split(ttsConfig.openaiKey).join('[redacted]');
+  // eslint-disable-next-line no-control-regex
+  return t.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200);
+}
+
+// v1.416.0: ONE block through the OpenAI-compatible server -> a WAV at wavPath.
+// The same contract as the spawn path: resolves when the WAV exists, rejects
+// otherwise (processTtsQueue marks the chapter 'failed'). The URL is admin-set
+// environment config (FILETUBE_TTS_OPENAI_URL), the same trust as a binary path,
+// so there is deliberately NO SSRF allowlist here; redirects are refused instead
+// (buildOpenAiSpeechRequest's redirect: 'error'). Every rejection message is
+// built from a status code, an error name and the scrubbed body: never the key.
+async function synthesizeOpenAiBlock(text, wavPath, rate) {
+  const req = booksTtsEngine.buildOpenAiSpeechRequest({
+    url: ttsConfig.openaiUrl, model: ttsConfig.openaiModel, voice: ttsConfig.openaiVoice,
+    key: ttsConfig.openaiKey, text, rate,
+  });
+  const signal = AbortSignal.timeout(TTS_OPENAI_BLOCK_TIMEOUT_MS);
+  const failure = (err) => {
+    const reason = (err && err.name === 'TimeoutError') ? `timed out after ${TTS_OPENAI_BLOCK_TIMEOUT_MS} ms`
+      : ((err && err.cause && err.cause.code) || (err && err.cause && err.cause.message && ttsScrubServerText(err.cause.message)) || (err && err.name) || 'error');
+    return new Error(`TTS server at ${ttsOpenAiHost()} request failed: ${reason}`);
+  };
+  let res;
+  try {
+    res = await fetch(req.url, { ...req.init, signal });
+  } catch (err) { throw failure(err); }
+  if (!res.ok) {
+    let body = '';
+    try { body = await res.text(); } catch (_) { /* the status alone is enough */ }
+    throw new Error(`TTS server at ${ttsOpenAiHost()} returned HTTP ${res.status}${body ? `: ${ttsScrubServerText(body.slice(0, 2048))}` : ''}`);
+  }
+  const declared = Number(res.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > TTS_OPENAI_MAX_BYTES) {
+    if (res.body) res.body.cancel().catch(() => {});
+    throw new Error(`TTS server at ${ttsOpenAiHost()} sent ${declared} bytes for one block (the cap is ${TTS_OPENAI_MAX_BYTES})`);
+  }
+  // Stream to a temp file with a running byte count (a chunked reply has no
+  // Content-Length), then validate the RIFF/WAVE magic before the rename.
+  const tmp = `${wavPath}.part`;
+  const out = fs.openSync(tmp, 'w');
+  let total = 0;
+  let head = Buffer.alloc(0);
+  try {
+    if (!res.body) throw new Error(`TTS server at ${ttsOpenAiHost()} sent no audio`);
+    const reader = res.body.getReader();
+    for (;;) {
+      let chunk;
+      try { chunk = await reader.read(); } catch (err) { throw failure(err); }
+      if (chunk.done) break;
+      const buf = Buffer.from(chunk.value);
+      total += buf.length;
+      if (total > TTS_OPENAI_MAX_BYTES) {
+        reader.cancel().catch(() => {});
+        throw new Error(`TTS server at ${ttsOpenAiHost()} sent more than ${TTS_OPENAI_MAX_BYTES} bytes for one block`);
+      }
+      if (head.length < 12) head = Buffer.concat([head, buf.subarray(0, 12 - head.length)]);
+      fs.writeSync(out, buf);
+    }
+    fs.closeSync(out);
+    if (head.length < 12 || head.toString('ascii', 0, 4) !== 'RIFF' || head.toString('ascii', 8, 12) !== 'WAVE') {
+      const type = ttsScrubServerText(res.headers.get('content-type') || 'none').slice(0, 60);
+      throw new Error(`TTS server at ${ttsOpenAiHost()} did not send WAV audio (${total} bytes, content-type ${type})`);
+    }
+    fs.renameSync(tmp, wavPath);
+  } catch (err) {
+    try { fs.closeSync(out); } catch (_) { /* already closed */ }
+    try { fs.unlinkSync(tmp); } catch (_) { /* best-effort */ }
+    throw err;
+  }
+}
+
 // Spawn the active engine for ONE block, piping text to stdin (never an argv
 // token). Resolves when the child exits 0 and the WAV exists; rejects otherwise.
+// v1.416.0: the openai engine goes over HTTP instead (synthesizeOpenAiBlock).
 function synthesizeBlock(text, wavPath, rate) {
+  if (ttsConfig.engine === 'openai') return synthesizeOpenAiBlock(text, wavPath, rate);
   return new Promise((resolve, reject) => {
     let bin;
     let args;
@@ -1852,6 +1981,10 @@ function runFfmpeg(args) {
 // Duration (seconds) of a PCM WAV by parsing its header -- avoids an ffprobe
 // spawn per block. Scans RIFF chunks for `fmt ` (byte rate) and `data` (size);
 // duration = dataSize / byteRate. Returns 0 on anything unparseable.
+// v1.416.0: a STREAMED WAV (Kokoro-FastAPI's default) carries a placeholder
+// data size (0xFFFFFFFF, written before the length is known; measured with
+// ffmpeg's wav muxer on a pipe), so the size is capped at the bytes actually in
+// the file. A well-formed WAV reads exactly as before (its size is in bounds).
 function wavDurationSec(wavPath) {
   try {
     const buf = fs.readFileSync(wavPath);
@@ -1863,7 +1996,7 @@ function wavDurationSec(wavPath) {
       const id = buf.toString('ascii', off, off + 4);
       const size = buf.readUInt32LE(off + 4);
       if (id === 'fmt ' && off + 8 + 16 <= buf.length) byteRate = buf.readUInt32LE(off + 8 + 8);
-      else if (id === 'data') { dataSize = size; break; }
+      else if (id === 'data') { dataSize = Math.min(size, buf.length - (off + 8)); break; }
       off += 8 + size + (size % 2); // chunks are word-aligned
     }
     return byteRate > 0 ? dataSize / byteRate : 0;
@@ -7696,6 +7829,9 @@ module.exports = {
   // v1.38.0 TTS: boot reconcile (stale-status/orphan-temp sweep), exported for
   // direct test coverage (mirrors reconcileTranscode's own testing contract).
   reconcileTtsCacheAtBoot,
+  // v1.416.0: the openai engine's boot probe promise (null for other engines),
+  // so a test awaits the probe instead of sleeping.
+  ttsServerProbe,
   currentBookScanState,
   BOOKCOVER_DIR,
   // v1.44 music: scanner + state accessor + art dir + probe/art helpers,

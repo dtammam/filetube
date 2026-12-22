@@ -611,6 +611,15 @@ function formatYtdlpAboutText(info) {
   return `${info.version} (${label})`;
 }
 
+// The About row's text-to-speech value, or null when the row is hidden (not
+// available). v1.416.0: the 'openai' engine is a TTS SERVER the admin runs
+// (Kokoro-FastAPI and friends), so it reads as one rather than as "openai".
+function formatTtsAboutText(tts) {
+  if (!tts || !tts.available || !tts.engine) return null;
+  const name = tts.engine === 'openai' ? 'OpenAI-compatible server' : tts.engine;
+  return tts.version ? `${name} ${tts.version}` : name;
+}
+
 function renderAbout(root, system) {
   clearChildren(root);
   const sys = system || {};
@@ -629,8 +638,8 @@ function renderAbout(root, system) {
   }
   // Text-to-speech -- shown when available; version when known (espeak-ng),
   // otherwise just the engine name (piper's --version isn't trustworthy).
-  if (sys.tts && sys.tts.available && sys.tts.engine) {
-    const ttsText = sys.tts.version ? `${sys.tts.engine} ${sys.tts.version}` : sys.tts.engine;
+  const ttsText = formatTtsAboutText(sys.tts);
+  if (ttsText) {
     root.appendChild(buildAboutRow('Text-to-speech', document.createTextNode(ttsText)));
   }
 
@@ -948,5 +957,5 @@ if (typeof window !== 'undefined' && window.FileTube && typeof window.FileTube.r
 // Guarded so requiring this file in Node (for unit tests) never touches
 // `window`/`document` -- mirrors setup.js/player.js's own module.exports guard.
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { formatCount, formatTotalDuration, formatByteSize, formatItemDuration, formatRelativeDate, shortenChannelLabel, channelBreakdownLabel, seedStatsSkeleton, renderStatsDashboard, renderStatsError, formatYtdlpAboutText, STATS_TILE_GRIDS, STATS_LIST_CONTAINERS, STATS_FETCH_CONTAINERS, renderBreakdownList, renderBookFolders, renderDuplicates, DUPLICATE_GROUPS_RENDER_CAP, renderAvTable, AV_RENDER_CAP, renderMostWatched, buildStatsDeleteAction, resolveStatsCanModify, renderAbout, init, destroy };
+  module.exports = { formatCount, formatTotalDuration, formatByteSize, formatItemDuration, formatRelativeDate, shortenChannelLabel, channelBreakdownLabel, seedStatsSkeleton, renderStatsDashboard, renderStatsError, formatYtdlpAboutText, formatTtsAboutText, STATS_TILE_GRIDS, STATS_LIST_CONTAINERS, STATS_FETCH_CONTAINERS, renderBreakdownList, renderBookFolders, renderDuplicates, DUPLICATE_GROUPS_RENDER_CAP, renderAvTable, AV_RENDER_CAP, renderMostWatched, buildStatsDeleteAction, resolveStatsCanModify, renderAbout, init, destroy };
 }
