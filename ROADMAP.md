@@ -462,6 +462,13 @@
 
 ### Features
 
+- [ ] **TTS server follow-ups (v1.416.0)** _(2026-12-22)_: (1) a voice picker in Settings fed by the server's voice list
+  (Kokoro: `GET /v1/audio/voices`), replacing the env-only voice; (2) split a paragraph over 4096 characters into
+  several requests and join the WAVs, so a long paragraph does not fail its chapter on OpenAI itself; (3) gate r2
+  adversary suggestion: a test that cuts the key with only 1-3 of its characters left (the partial-key strip's `k > 3`
+  mutant survives), and qa/security NIT: the strip also redacts an innocent last 1-3 characters that match the key's start
+  (harmless over-redaction; a minimum of ~4 would avoid it).
+
 - [ ] **v1.408.0 Hold gate r1 suggestions (not taken; none blocks)** _(2026-11-15)_: (1) adversary S2: Hold's blocker also swallows the
   app's OWN script clicks (`el.click()`, not trusted) - a suspicion only: the Resume countdown's auto-fire (player.js ~8087) on a podcast
   loaded under Hold in "ask" mode might never start; decide whether untrusted events pass (the jsdom suites dispatch untrusted events, so
@@ -1008,6 +1015,24 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 - [x] **yt-dlp prune/mount-loss deep redesign** (#10) — ✅ PARTIALLY CLOSED v1.33.0: Dean's Option C shipped globally (`detectVanishedRoots` — empty-but-present mountpoint = unmount signature, protect don't reap; escape hatch = remove the folder from Settings). Cases 2–3 (changed download-dir orphaning, disabled+transient unmount) remain in the tracker. — treat "a root's entire content vanished at once" as an unmount signature globally so an empty-but-present mountpoint can't reap library entries/watch-progress.
 
 ## Shipped
+
+### v1.416.0 - Listen from Here through your own TTS server (an OpenAI-compatible engine) (2026-12-22)
+
+- Dean (2026-12-22 intake): his own TTS server speaks the OpenAI-style API; point FileTube at it with a few env vars and
+  the reader's Listen reads in that voice. Plan: docs/exec-plans/completed/2026-12-22-tts-server-engine.md.
+- `FILETUBE_TTS_ENGINE=openai` + `FILETUBE_TTS_OPENAI_URL` / `_VOICE` (required) / `_MODEL` (default tts-1) / `_KEY`
+  (optional Bearer, non-enumerable on the config, scrubbed from server error text). Boot probe: any HTTP answer from
+  `<url>/models` within 5 s lights it (one host-only log line; 401/403 and 3xx hints); a later outage fails that chapter
+  and the next ensure retries. Per block: POST `<url>/audio/speech` {model, voice, input, response_format: wav, speed =
+  the clamped rate}, 120 s timeout over the body, 64 MB cap (declared and streamed), RIFF/WAVE check, redirects refused,
+  an error body read to 4 KB at most. Cache key folds engine + model + voice (not the URL); espeak/piper keys unchanged.
+- Measured: Kokoro-FastAPI streams by default and its WAV carries 0xFFFFFFFF size placeholders; they encode unchanged
+  through the existing concat (1.5 + 2.0 = 3.500 s) and `wavDurationSec` now caps the data size at the bytes present.
+  Stats > About reads "OpenAI-compatible server". Gate: adversary + qa + security-brief, r1 CHANGES (an unbounded error
+  body, a key prefix surviving a cut-then-scrub, a double fd close), r2 APPROVED @7f2aabc1.
+- Disclosed: the 64 MB cap is per paragraph (a chapter can hold blocks x 64 MB in its work dir); OpenAI's own 4096-char
+  input cap fails a longer paragraph's chapter there; a re-encoded (base64) key echo is not scrubbed; book text goes to
+  the configured server. No live server on the box: Dean's device checks are the arbiter.
 
 ### v1.415.2 - The book's top bar clears the iPhone status bar, and the page stops rubber-banding (2026-12-22)
 
