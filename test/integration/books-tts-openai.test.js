@@ -49,15 +49,21 @@ const assert = require('node:assert');
 
 // ---- the fake OpenAI-compatible server -------------------------------------
 
-// A streamed-style WAV: RIFF size and data size are 0xFFFFFFFF placeholders.
+// A streamed-style WAV in the layout ffmpeg's wav muxer (what Kokoro's PyAV
+// writer drives) emits on a pipe, measured with the static ffmpeg: RIFF, fmt,
+// a LIST/INFO chunk (ISFT encoder tag), then data; RIFF size and data size are
+// the 0xFFFFFFFF placeholders. HEADER_BYTES = 78 (12 + 24 + 34 + 8).
+const HEADER_BYTES = 78;
 function streamedWav(seconds) {
   const rate = 24000;
   const dataSize = rate * 2 * seconds;
-  const head = Buffer.alloc(44);
+  const head = Buffer.alloc(HEADER_BYTES);
   head.write('RIFF', 0); head.writeUInt32LE(0xFFFFFFFF, 4); head.write('WAVE', 8);
   head.write('fmt ', 12); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
   head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34);
-  head.write('data', 36); head.writeUInt32LE(0xFFFFFFFF, 40);
+  head.write('LIST', 36); head.writeUInt32LE(26, 40); head.write('INFOISFT', 44); head.writeUInt32LE(14, 52);
+  head.write('Lavf61.7.100', 56); // 12 chars + 2 NUL pad = 14
+  head.write('data', 70); head.writeUInt32LE(0xFFFFFFFF, 74);
   return Buffer.concat([head, Buffer.alloc(dataSize)]);
 }
 
@@ -66,6 +72,8 @@ const speechRequests = []; // {method, url, headers, body}
 const redirectHits = [];
 const probeHits = [];
 let hung = [];
+let endlessTicks = 0;
+let endlessClosedAtTick = null;
 const fake = http.createServer((req, res) => {
   let raw = '';
   req.on('data', (d) => { raw += d; });
@@ -86,24 +94,39 @@ const fake = http.createServer((req, res) => {
       // Chunked (no Content-Length), header first then the samples in pieces.
       const wav = streamedWav(1);
       res.writeHead(200, { 'Content-Type': 'audio/wav', 'Transfer-Encoding': 'chunked' });
-      res.write(wav.subarray(0, 44));
-      for (let o = 44; o < wav.length; o += 8192) res.write(wav.subarray(o, o + 8192));
+      res.write(wav.subarray(0, HEADER_BYTES));
+      for (let o = HEADER_BYTES; o < wav.length; o += 8192) res.write(wav.subarray(o, o + 8192));
       res.end();
     } else if (mode === 'sized') {
       const wav = streamedWav(1);
-      wav.writeUInt32LE(wav.length - 8, 4); wav.writeUInt32LE(wav.length - 44, 40); // real sizes
+      wav.writeUInt32LE(wav.length - 8, 4); wav.writeUInt32LE(wav.length - HEADER_BYTES, 74); // real sizes
       res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length });
       res.end(wav);
     } else if (mode === 'error500') {
       // A hostile server that ECHOES the Authorization header into its error body.
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ detail: `boom; you sent ${req.headers.authorization}` }));
+    } else if (mode === 'error500-endless') {
+      // A 500 whose body never ends (gate r1 A1): only the first 4 KB is read.
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.on('error', () => {});
+      res.write('endless-start ');
+      endlessTicks = 0;
+      const iv = setInterval(() => { endlessTicks++; res.write(Buffer.alloc(65536, 0x61)); }, 5);
+      res.on('close', () => { clearInterval(iv); endlessClosedAtTick = endlessTicks; });
+      hung.push(res);
+    } else if (mode === 'error500-straddle') {
+      // The key echoed so the 4096-byte capture cap CUTS it (gate r1 A2): a run
+      // of newlines collapses away, so a cut prefix would land in the snippet.
+      const pre = 'x' + '\n'.repeat(4096 - 1 - 'Bearer '.length - 9);
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end(`${pre}Bearer ${KEY} and more text after the key`);
     } else if (mode === 'hang') {
       hung.push(res); // never answers
     } else if (mode === 'huge') {
       res.writeHead(200, { 'Content-Type': 'audio/wav', 'Transfer-Encoding': 'chunked' });
       const wav = streamedWav(1);
-      res.write(wav.subarray(0, 44));
+      res.write(wav.subarray(0, HEADER_BYTES));
       let sent = 0;
       const pump = () => {
         while (sent < 4 * 1024 * 1024) {
@@ -151,10 +174,10 @@ before(async () => {
   const { buildEpub } = require('../helpers/build-zip');
   const booksDir = path.join(process.env.DATA_DIR, 'books');
   fs.mkdirSync(booksDir, { recursive: true });
-  // Chapter 0: two spoken blocks; chapter 1: the one-ahead. Chapters 2..20 are
+  // Chapter 0: two spoken blocks; chapter 1: the one-ahead. Chapters 2..24 are
   // one paragraph each, for the failure modes (a failure never prefetches).
   const chapters = ['<p>First para.</p><p>Second para.</p>', '<p>Chapter two.</p>'];
-  for (let i = 2; i < 21; i++) chapters.push(`<p>Chapter ${i + 1}.</p>`);
+  for (let i = 2; i < 25; i++) chapters.push(`<p>Chapter ${i + 1}.</p>`);
   fs.writeFileSync(path.join(booksDir, 'served.epub'), buildEpub({ title: 'Served', chapters }));
   await updateDatabase(() => booksDb.mutate((db) => { booksStore.ensureBooks(db).folders = [booksDir]; return true; }));
   await scanBooks();
@@ -285,12 +308,47 @@ test('a reply past the size cap fails the chapter and leaves no file', async () 
   await failsThenRetries(8, 'huge', /sent more than 262144 bytes for one block/);
 });
 
+test('a 500 with an endless body: only its first 4 KB is read, the chapter fails with that text (not a timeout)', async () => {
+  const line = await failsThenRetries(20, 'error500-endless', /returned HTTP 500: endless-start a+$/);
+  assert.ok(!/timed out/.test(line));
+  assert.ok(line.length < 400, 'the snippet is capped');
+  // The client CANCELS after 4 KB, so the connection closes within a few 5 ms
+  // ticks; reading the whole body would keep it open to the 400 ms timeout
+  // (~80 ticks). Bound loosely for a loaded box.
+  assert.ok(endlessClosedAtTick !== null && endlessClosedAtTick < 40, `the endless body was read for ${endlessClosedAtTick} ticks`);
+});
+
+test('a key the capture cap cuts is still redacted: no prefix of it reaches the log', async () => {
+  const line = await failsThenRetries(22, 'error500-straddle', /returned HTTP 500: x Bearer \[redacted\]$/);
+  assert.ok(!line.includes(KEY.slice(0, 5)), `a key prefix leaked: ${line}`);
+});
+
 test('a declared Content-Length past the cap is refused before the body is read', async () => {
   await failsThenRetries(14, 'declared-huge', /sent 1048576 bytes for one block \(the cap is 262144\)/);
 });
 
-test('a 200 that is not WAV audio fails the chapter', async () => {
-  await failsThenRetries(10, 'html', /did not send WAV audio \(22 bytes, content-type text\/html\)/);
+test('a 200 that is not WAV audio fails the chapter, and the temp file descriptor is closed exactly once', async () => {
+  // gate r1 A3: an fd closed twice can close ANOTHER file that reused the number.
+  const realOpen = fs.openSync;
+  const realClose = fs.closeSync;
+  const state = new Map(); // fd -> 'open' | 'closed', for fds opened during the window
+  const doubleCloses = [];
+  let opened = 0;
+  fs.openSync = function (...a) {
+    const fd = realOpen.apply(fs, a);
+    // Any OTHER open that reuses a number makes it someone else's fd: forget it.
+    if (String(a[0]).endsWith('.part')) { state.set(fd, 'open'); opened++; } else state.delete(fd);
+    return fd;
+  };
+  fs.closeSync = function (fd) {
+    if (state.has(fd)) { if (state.get(fd) !== 'open') doubleCloses.push(fd); state.set(fd, 'closed'); }
+    return realClose.call(fs, fd);
+  };
+  try {
+    await failsThenRetries(10, 'html', /did not send WAV audio \(22 bytes, content-type text\/html\)/);
+  } finally { fs.openSync = realOpen; fs.closeSync = realClose; }
+  assert.ok(opened >= 2, `the spy saw the .part opens (non-vacuity): ${opened}`);
+  assert.deepStrictEqual(doubleCloses, [], 'no .part fd closed twice');
 });
 
 test('RIFF that is not WAVE (an AVI header) fails the chapter', async () => {

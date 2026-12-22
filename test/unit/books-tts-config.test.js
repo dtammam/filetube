@@ -88,6 +88,9 @@ test('v1.416.0 openai: missing URL, empty strings, or a non-http URL => not lit'
   assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'kokoro:8880/v1' })), false);
   assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'http://' })), false);
   assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'http://u:sk-x@k:8880/v1' })), false, 'credentials in the URL');
+  // gate r1 A6: a query or fragment cannot be joined to /audio/speech.
+  assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'http://k:8880/v1?x=1' })), false, 'a query');
+  assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'http://k:8880/v1#f' })), false, 'a fragment');
   assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'http://k:8880/v1', FILETUBE_TTS_OPENAI_VOICE: '  ' })), false, 'blank voice');
   const c = parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'http://k:8880/v1', FILETUBE_TTS_OPENAI_MODEL: '', FILETUBE_TTS_OPENAI_KEY: '' });
   assert.strictEqual(c.openaiModel, 'tts-1', 'empty model => default');
@@ -110,4 +113,17 @@ test('v1.416.0 openai (R7): the key is not enumerable - JSON, spread, keys and i
   assert.ok(!JSON.stringify({ ...c }).includes('LEAKCANARY'), 'spread');
   assert.ok(!Object.keys(c).includes('openaiKey'), 'Object.keys');
   assert.ok(!util.inspect(c).includes('LEAKCANARY'), 'console.log / util.inspect');
+});
+
+test('v1.416.0 envPositiveInt (gate r1 A6/Q6): a positive integer up to max, else the fallback', () => {
+  const { envPositiveInt } = require('../../lib/books/tts-config');
+  assert.strictEqual(envPositiveInt('400', 120000, 2147483647), 400);
+  assert.strictEqual(envPositiveInt(undefined, 120000, 2147483647), 120000);
+  assert.strictEqual(envPositiveInt('', 120000, 2147483647), 120000);
+  assert.strictEqual(envPositiveInt('-5', 120000, 2147483647), 120000, 'negative');
+  assert.strictEqual(envPositiveInt('0', 120000, 2147483647), 120000, 'zero');
+  assert.strictEqual(envPositiveInt('1.5', 120000, 2147483647), 120000, 'not an integer');
+  assert.strictEqual(envPositiveInt('abc', 120000, 2147483647), 120000, 'text');
+  assert.strictEqual(envPositiveInt('4294967296', 120000, 2147483647), 120000, 'past max');
+  assert.strictEqual(envPositiveInt('2147483647', 120000, 2147483647), 2147483647, 'max itself');
 });

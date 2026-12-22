@@ -100,3 +100,19 @@ test('formatTtsAboutText: openai reads as a server; espeak-ng keeps its version;
   assert.strictEqual(formatTtsAboutText({ available: false, engine: 'openai', version: null }), null);
   assert.strictEqual(formatTtsAboutText(undefined), null);
 });
+
+// gate r1 A4: the About ROW itself carries the label (renderAbout uses the helper).
+test('renderAbout: the Text-to-speech row reads "OpenAI-compatible server" for the openai engine', () => {
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM('<!doctype html><div id="r"></div>');
+  const prevDoc = global.document;
+  global.document = dom.window.document;
+  try {
+    const { renderAbout } = require('../../public/js/stats.js');
+    const root = dom.window.document.getElementById('r');
+    renderAbout(root, { version: '1.416.0', repoUrl: 'https://example.invalid/repo', tts: { available: true, engine: 'openai', version: null } });
+    assert.ok(root.textContent.includes('Text-to-speech'), 'the row exists (non-vacuity)');
+    assert.ok(root.textContent.includes('OpenAI-compatible server'), root.textContent);
+    assert.ok(!/Text-to-speech\s*openai/.test(root.textContent), 'never the raw engine id');
+  } finally { global.document = prevDoc; }
+});

@@ -637,7 +637,8 @@ function renderAbout(root, system) {
     root.appendChild(buildAboutRow('yt-dlp', document.createTextNode(ytdlpText)));
   }
   // Text-to-speech -- shown when available; version when known (espeak-ng),
-  // otherwise just the engine name (piper's --version isn't trustworthy).
+  // otherwise just the engine's label (piper's --version isn't trustworthy;
+  // v1.416.0: the openai engine reads "OpenAI-compatible server").
   const ttsText = formatTtsAboutText(sys.tts);
   if (ttsText) {
     root.appendChild(buildAboutRow('Text-to-speech', document.createTextNode(ttsText)));

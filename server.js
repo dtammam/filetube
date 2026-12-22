@@ -1687,7 +1687,10 @@ function probeTtsServer() {
     .then((res) => {
       if (res.body) res.body.cancel().catch(() => {});
       ttsEngineAvailable = true;
-      const hint = (res.status === 401 || res.status === 403) ? ' (it answered the probe with HTTP ' + res.status + ': check FILETUBE_TTS_OPENAI_KEY)' : '';
+      // A 3xx lights it too (the server is there) but every speech request
+      // refuses redirects, so say which URL to fix (gate r1 Q5).
+      const hint = (res.status === 401 || res.status === 403) ? ' (it answered the probe with HTTP ' + res.status + ': check FILETUBE_TTS_OPENAI_KEY)'
+        : ((res.status >= 300 && res.status < 400) ? ' (it answered the probe with a redirect, HTTP ' + res.status + ', which synthesis will not follow: set FILETUBE_TTS_OPENAI_URL to the final address)' : '');
       console.log(`TTS engine 'openai' at ${ttsOpenAiHost()} is reachable -- "Listen from Here" enabled${hint}.`);
       return true;
     })
@@ -1702,11 +1705,19 @@ function probeTtsServer() {
 const TTS_OPENAI_PROBE_TIMEOUT_MS = 5000;
 // v1.416.0 (R7): one block's request, body read included, must finish within
 // this; a hung server fails that chapter instead of wedging the worker.
-const TTS_OPENAI_BLOCK_TIMEOUT_MS = Number(process.env.FILETUBE_TTS_OPENAI_TIMEOUT_MS) || 120000;
+// The env override is a TEST hook (the FILETUBE_TTS_DEFER_POLL_MS posture),
+// clamped so a bad value (negative, huge, text) falls back to the default
+// rather than making AbortSignal.timeout throw on every block (gate r1 A6/Q6).
+const TTS_OPENAI_BLOCK_TIMEOUT_MS = booksTtsConfig.envPositiveInt(process.env.FILETUBE_TTS_OPENAI_TIMEOUT_MS, 120000, 2147483647);
 // v1.416.0 (R7): the most audio one block may return. Kokoro's 24 kHz mono
 // 16-bit WAV is 48 KB/s, so 64 MB is ~23 minutes for ONE paragraph: far past any
-// real block, small enough that a broken server cannot fill the disk.
-const TTS_OPENAI_MAX_BYTES = Number(process.env.FILETUBE_TTS_OPENAI_MAX_BYTES) || 64 * 1024 * 1024;
+// real block. It bounds ONE block, not a chapter: a chapter's blocks wait in its
+// work dir until the encode, so a broken server can use up to (blocks x 64 MB)
+// there before the chapter finishes or fails (gate r1 S3/A7; disclosed).
+const TTS_OPENAI_MAX_BYTES = booksTtsConfig.envPositiveInt(process.env.FILETUBE_TTS_OPENAI_MAX_BYTES, 64 * 1024 * 1024, 64 * 1024 * 1024);
+// v1.416.0 (gate r1 A1/Q1/S1): the most of an ERROR reply we read for the log
+// line; the rest is cancelled unread, so an endless 500 body costs 4 KB.
+const TTS_OPENAI_ERROR_BODY_BYTES = 4096;
 const ttsServerProbe = ttsConfig.engine === 'openai' ? probeTtsServer() : null;
 (function probeTtsEngine() {
   if (ttsConfig.engine === 'openai') return; // probed over HTTP above, no binary
@@ -1862,11 +1873,40 @@ function processTtsQueue() {
 // v1.416.0 (R7): make a server's error body safe to log: drop the key wherever
 // it appears (a server that echoes the request headers), flatten control
 // characters, and cut it to a short tail-free snippet.
+// ORDER MATTERS (gate r1 A2/Q2/S2): redact the WHOLE captured text first, then
+// drop a trailing PARTIAL key the capture cap may have cut, and only then
+// collapse and slice - cutting first let a key prefix into the log.
 function ttsScrubServerText(text) {
   let t = String(text || '');
-  if (ttsConfig.openaiKey) t = t.split(ttsConfig.openaiKey).join('[redacted]');
+  const key = ttsConfig.openaiKey;
+  if (key) {
+    t = t.split(key).join('[redacted]');
+    for (let k = key.length - 1; k > 0; k--) {
+      if (t.endsWith(key.slice(0, k))) { t = `${t.slice(0, t.length - k)}[redacted]`; break; }
+    }
+  }
   // eslint-disable-next-line no-control-regex
   return t.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200);
+}
+
+// v1.416.0 (gate r1 A1): at most `limit` bytes of a reply body as text, the
+// rest cancelled unread. Never throws: a read error returns what arrived.
+async function ttsReadCapped(res, limit) {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const parts = [];
+  let got = 0;
+  try {
+    while (got < limit) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const buf = Buffer.from(value);
+      parts.push(buf.subarray(0, limit - got));
+      got += Math.min(buf.length, limit - got);
+    }
+  } catch (_) { /* what arrived is enough */ }
+  reader.cancel().catch(() => {});
+  return Buffer.concat(parts).toString('utf8');
 }
 
 // v1.416.0: ONE block through the OpenAI-compatible server -> a WAV at wavPath.
@@ -1892,9 +1932,8 @@ async function synthesizeOpenAiBlock(text, wavPath, rate) {
     res = await fetch(req.url, { ...req.init, signal });
   } catch (err) { throw failure(err); }
   if (!res.ok) {
-    let body = '';
-    try { body = await res.text(); } catch (_) { /* the status alone is enough */ }
-    throw new Error(`TTS server at ${ttsOpenAiHost()} returned HTTP ${res.status}${body ? `: ${ttsScrubServerText(body.slice(0, 2048))}` : ''}`);
+    const body = await ttsReadCapped(res, TTS_OPENAI_ERROR_BODY_BYTES);
+    throw new Error(`TTS server at ${ttsOpenAiHost()} returned HTTP ${res.status}${body ? `: ${ttsScrubServerText(body)}` : ''}`);
   }
   const declared = Number(res.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > TTS_OPENAI_MAX_BYTES) {
@@ -1904,7 +1943,9 @@ async function synthesizeOpenAiBlock(text, wavPath, rate) {
   // Stream to a temp file with a running byte count (a chunked reply has no
   // Content-Length), then validate the RIFF/WAVE magic before the rename.
   const tmp = `${wavPath}.part`;
-  const out = fs.openSync(tmp, 'w');
+  // `out` is nulled at its one close: a second close of a reused fd number
+  // would close ANOTHER open file (a video stream, a book read; gate r1 A3/Q3).
+  let out = fs.openSync(tmp, 'w');
   let total = 0;
   let head = Buffer.alloc(0);
   try {
@@ -1924,13 +1965,14 @@ async function synthesizeOpenAiBlock(text, wavPath, rate) {
       fs.writeSync(out, buf);
     }
     fs.closeSync(out);
+    out = null;
     if (head.length < 12 || head.toString('ascii', 0, 4) !== 'RIFF' || head.toString('ascii', 8, 12) !== 'WAVE') {
       const type = ttsScrubServerText(res.headers.get('content-type') || 'none').slice(0, 60);
       throw new Error(`TTS server at ${ttsOpenAiHost()} did not send WAV audio (${total} bytes, content-type ${type})`);
     }
     fs.renameSync(tmp, wavPath);
   } catch (err) {
-    try { fs.closeSync(out); } catch (_) { /* already closed */ }
+    if (out !== null) { try { fs.closeSync(out); } catch (_) { /* best-effort */ } out = null; }
     try { fs.unlinkSync(tmp); } catch (_) { /* best-effort */ }
     throw err;
   }
