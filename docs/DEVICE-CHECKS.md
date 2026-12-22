@@ -5,6 +5,15 @@ carries the version that introduced it. A release appends its checks here instea
 row; a line is deleted when Dean has confirmed it, and a line that fails becomes a bug (in the tracker or
 ROADMAP.md Planned > Bugs). Tracker row #284 points here for its open check (the v1.336 black picture, now the v1.361.0 checks).
 
+## Reader top and bounce (v1.415.2)
+
+- [ ] v1.415.2 - iPhone app: open a book. The whole top bar (Back, title, Listen, Contents, Aa) sits below the status bar / Dynamic Island and every button taps.
+- [ ] v1.415.2 - Drag up, down and sideways anywhere on the page: nothing but the page turn moves (no rubber band, the whole page never shifts).
+- [ ] v1.415.2 - Open Contents and Aa: both sheets open and scroll. A long Contents list scrolls.
+- [ ] v1.415.2 - Open a PDF: it scrolls.
+- [ ] v1.415.2 - Back to Home: Home scrolls normally.
+- [ ] v1.415.2 - The same in the PWA and in Safari.
+
 ## Offline on weak signal, no pull-down error, Home first (v1.415.1; needs iPhone app 0.23.1 or later)
 
 - [ ] v1.415.1 - Weak signal with your VPN on (or a place where FileTube stops loading), the switch on, something downloaded: open the app. Within about 4 seconds the offline page opens by itself, no Airplane mode needed.

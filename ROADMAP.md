@@ -2,6 +2,8 @@
 
 ## Planned
 
+- v1.415.2 gate suggestions (non-blocking): bind `height: 100%` in test/unit/reader-immersive.test.js (the mutant survives); widen the "no unscoped top-level lock" regex to `^html\.reader-immersive[^{]*\{[^}]*overflow`; seed a tall Home page and an SPA nav-away case, and a real multi-page PDF, in scripts/reader-inset-probe.js.
+
 ### Device checks owed
 
 - [ ] **Device checks owed (Dean: reply "1-5 pass, 9 fails")** _(v1.362.2, 2026-10-04)_ - one line per open check in
@@ -1006,6 +1008,18 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 - [x] **yt-dlp prune/mount-loss deep redesign** (#10) — ✅ PARTIALLY CLOSED v1.33.0: Dean's Option C shipped globally (`detectVanishedRoots` — empty-but-present mountpoint = unmount signature, protect don't reap; escape hatch = remove the folder from Settings). Cases 2–3 (changed download-dir orphaning, disabled+transient unmount) remain in the tracker. — treat "a root's entire content vanished at once" as an unmount signature globally so an empty-but-present mountpoint can't reap library entries/watch-progress.
 
 ## Shipped
+
+### v1.415.2 - The book's top bar clears the iPhone status bar, and the page stops rubber-banding (2026-12-22)
+
+- Dean's device report (iPhone app, book reader): the top of the book could not be seen, and dragging up or down moved the whole page. Plan:
+  docs/exec-plans/completed/2026-12-22-reader-top-and-bounce.md.
+- Cause (measured, 393x852 with a 59px top inset): the phone reader hid the shell header and zeroed the container's top padding, which dropped the
+  safe-area inset the header carried; the reader's top bar sat at y=16, under the status bar. Nothing locked the document while the reader was open.
+- Fix (CSS only, phone only, riding the `reader-immersive` class): `.app-container` keeps `padding-top: env(safe-area-inset-top)` (top bar y=75, bottom
+  bar and nav unchanged); `html` and `body` get `overflow: hidden; overscroll-behavior: none; height: 100%` (sideways-phone document extent 24 -> 0).
+  The desktop reader is unchanged. Probe: scripts/reader-inset-probe.js.
+- Disclosed: headless Chromium does not rubber-band, so the WebKit bounce itself (`overscroll-behavior: none` on the root) is proven only by Dean's
+  device check (b); a failure there means re-root-cause, not re-patch. The probe's Home check loads Home with a full navigation, not the SPA router.
 
 ### v1.415.1 - Offline switches over on weak signal, no pull-down error, opens on Home (2026-12-04)
 
