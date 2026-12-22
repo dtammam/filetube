@@ -4126,13 +4126,23 @@ html.has-player-dock .bottom-nav-tip {
    phone held sideways). On a computer the persistent sidebar stays on screen, so
    hiding the header left an empty 56px strip where the logo was and dropped the
    search; the desktop reader now keeps the shell header (Dean's R1, 2026-11-05).
-   The class stays the signal; only where these two rules apply changed. */
+   The class stays the signal; only where these two rules apply changed.
+   v1.415.2: the SAFE AREA STAYS. The header carried env(safe-area-inset-top) (--mobile-header-h), so zeroing the
+   padding put the reader's top bar under the iPhone status bar / Dynamic Island (viewport-fit=cover); the container
+   keeps the inset as its top padding. The document is also LOCKED while the reader is open (overflow hidden +
+   overscroll-behavior none on html and body): the reader sizes its own chassis, so the page never needs to scroll,
+   and WebKit's root rubber band is off. Scrolling INSIDE the reader (#reader-pane.pdf-scroll, the sheets, epub.js
+   paging) is unaffected: those are their own scrollers. nav-away drops the class, which restores page scroll. */
 @media (max-width: 768px) {
   html.reader-immersive header { display: none; }
-  html.reader-immersive .app-container { padding-top: 0; }
+  html.reader-immersive .app-container { padding-top: env(safe-area-inset-top, 0px); }
+  html.reader-immersive,
+  html.reader-immersive body { overflow: hidden; overscroll-behavior: none; height: 100%; }
 }
 html.is-phone.reader-immersive header { display: none; }
-html.is-phone.reader-immersive .app-container { padding-top: 0; }
+html.is-phone.reader-immersive .app-container { padding-top: env(safe-area-inset-top, 0px); }
+html.is-phone.reader-immersive,
+html.is-phone.reader-immersive body { overflow: hidden; overscroll-behavior: none; height: 100%; }
 
 /* v1.389.0: the hamburger is the only way to the side menu on a sideways phone (the portrait
    bottom nav and its Playlists sheet are not there). The 768px block hides the hamburger for

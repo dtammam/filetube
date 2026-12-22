@@ -36,11 +36,25 @@ test('C2: read.js toggles reader-immersive on init and removes it on destroy', (
 });
 
 test('C2 (v1.402.1): CSS hides the header AND zeroes its top clearance under reader-immersive, on the phone only', () => {
-  assert.match(CSS, /@media \(max-width: 768px\) \{\n {2}html\.reader-immersive header \{ display: none; \}\n {2}html\.reader-immersive \.app-container \{ padding-top: 0; \}\n\}/,
-    'the phone-width media block hides the header and reclaims the clearance');
+  assert.match(CSS, /@media \(max-width: 768px\) \{\n {2}html\.reader-immersive header \{ display: none; \}\n {2}html\.reader-immersive \.app-container \{ padding-top: env\(safe-area-inset-top, 0px\); \}\n/,
+    'the phone-width media block hides the header and keeps ONLY the safe-area clearance (v1.415.2)');
   assert.match(CSS, /^html\.is-phone\.reader-immersive header \{ display: none; \}$/m, 'a phone held sideways (is-phone, any width) hides it');
-  assert.match(CSS, /^html\.is-phone\.reader-immersive \.app-container \{ padding-top: 0; \}$/m, 'and reclaims the clearance');
+  assert.match(CSS, /^html\.is-phone\.reader-immersive \.app-container \{ padding-top: env\(safe-area-inset-top, 0px\); \}$/m, 'and keeps the safe-area clearance (v1.415.2)');
   // The desktop keeps the header: no top-level (unscoped) immersive rule may exist.
   assert.doesNotMatch(CSS, /^html\.reader-immersive header \{ display: none; \}/m, 'no unscoped top-level hide (it left an empty strip over the desktop sidebar)');
-  assert.doesNotMatch(CSS, /^html\.reader-immersive \.app-container \{ padding-top: 0; \}/m, 'no unscoped top-level clearance reclaim');
+  assert.doesNotMatch(CSS, /^html\.reader-immersive \.app-container \{ padding-top/m, 'no unscoped top-level clearance rule');
+});
+
+test('v1.415.2: the immersive phone rules keep the status-bar inset and lock the document (no rubber band), phone only', () => {
+  const start = CSS.indexOf('@media (max-width: 768px) {\n  html.reader-immersive header');
+  assert.ok(start > 0, 'the phone immersive media block exists');
+  const block = CSS.slice(start, CSS.indexOf('\n}\n', start));
+  // never padding-top: 0 again (the reader top bar slid under the status bar)
+  assert.doesNotMatch(block, /padding-top:\s*0\s*;/, 'the media block never zeroes the safe-area padding');
+  assert.match(block, /html\.reader-immersive,\s*\n\s*html\.reader-immersive body \{[^}]*overflow: hidden;[^}]*overscroll-behavior: none;/, 'html + body locked inside the phone media block');
+  assert.match(CSS, /^html\.is-phone\.reader-immersive,\nhtml\.is-phone\.reader-immersive body \{[^}]*overflow: hidden;[^}]*overscroll-behavior: none;/m, 'sideways phone locked too');
+  // R1/R4: the lock rides the class and is never unscoped (desktop + nav-away keep normal scroll)
+  assert.doesNotMatch(CSS, /^html\.reader-immersive(,| body)[^\n]*\{[^}]*overflow: hidden/m, 'no unscoped top-level lock');
+  // R3: the reader's own scrollers stay scrollers
+  assert.match(CSS, /#reader-pane\.pdf-scroll \{\s*overflow-y: auto;/, 'the PDF column still scrolls itself');
 });
