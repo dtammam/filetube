@@ -49,7 +49,7 @@ after(async () => {
 });
 
 test('no voice: dark, the server is never contacted, the boot line names FILETUBE_TTS_OPENAI_VOICE', async () => {
-  assert.strictEqual(await srv.ttsServerProbe, false);
+  assert.strictEqual(await srv.startTtsServerProbe(), false, 'not configured: the probe declines');
   await new Promise((r) => setTimeout(r, 100));
   assert.deepStrictEqual(hits, [], 'no request reached the server');
   const lines = logLines.filter((l) => l.includes("TTS: engine 'openai'"));

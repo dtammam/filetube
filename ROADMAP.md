@@ -468,6 +468,12 @@
   adversary suggestion: a test that cuts the key with only 1-3 of its characters left (the partial-key strip's `k > 3`
   mutant survives), and qa/security NIT: the strip also redacts an innocent last 1-3 characters that match the key's start
   (harmless over-redaction; a minimum of ~4 would avoid it).
+- [ ] **TTS server check follow-ups (v1.416.1 gate r1, none user-blocking)** _(2026-12-22)_: (1) a malformed key (a newline or
+  a non-Latin character) logs `unreachable (TypeError)` though nothing was sent: hint at `FILETUBE_TTS_OPENAI_KEY`, with a
+  canary test for that arm; (2) the unreachable line says Listen "stays on" even with no FFmpeg; (3) comments: "boot work
+  cannot race its timeout" holds only for work before the listen, and tts-engine.js still calls the probe "boot ... (R5)";
+  (4) tests: openai configured with no FFmpeg stays dark, the 10 s default, the retry timer's unref, and `-down`'s port
+  released then re-bound; (5) no cooldown on repeated ensures while the server is down.
 
 - [ ] **v1.408.0 Hold gate r1 suggestions (not taken; none blocks)** _(2026-11-15)_: (1) adversary S2: Hold's blocker also swallows the
   app's OWN script clicks (`el.click()`, not trusted) - a suspicion only: the Resume countdown's auto-fire (player.js ~8087) on a podcast
@@ -1015,6 +1021,20 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 - [x] **yt-dlp prune/mount-loss deep redesign** (#10) — ✅ PARTIALLY CLOSED v1.33.0: Dean's Option C shipped globally (`detectVanishedRoots` — empty-but-present mountpoint = unmount signature, protect don't reap; escape hatch = remove the folder from Settings). Cases 2–3 (changed download-dir orphaning, disabled+transient unmount) remain in the tracker. — treat "a root's entire content vanished at once" as an unmount signature globally so an empty-but-present mountpoint can't reap library entries/watch-progress.
 
 ## Shipped
+
+### v1.416.1 - The Listen button is there whenever your TTS server is set up (2026-12-22)
+
+- Dean's device report on v1.416.0: no Listen button with a working server; the log said `unreachable (TimeoutError)` on
+  every restart. Plan: docs/exec-plans/completed/2026-12-22-tts-probe-never-gates.md.
+- Cause (reproduced in a test, red on the old code): the one boot probe armed a 5 s timeout at module load, the rest of the
+  boot held the event loop past it, and the abort then beat the answer that had already arrived. That one probe gated the
+  whole feature until the next restart.
+- Fix: the `openai` engine is available when its URL and voice are set and FFmpeg is present. The probe is a log line only:
+  it starts after the listen, 10 s timeout, up to 3 tries 30 s apart. A server that is down fails the chapter asked for,
+  and the next tap retries. espeak-ng and piper are unchanged.
+- Gate: adversary + qa + security-brief, all APPROVED r1 @427ab111 (no CRITICAL or WARNING); suggestions in Planned.
+- Disclosed: an 11 s block in the boot scans right after the listen still logs one false `unreachable` line, then
+  `reachable` 30 s later (log only). Dean's device checks are the arbiter.
 
 ### v1.416.0 - Listen from Here through your own TTS server (an OpenAI-compatible engine) (2026-12-22)
 

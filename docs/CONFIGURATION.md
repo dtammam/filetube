@@ -278,11 +278,13 @@ in its voice instead. Set `FILETUBE_TTS_ENGINE=openai` and point it at the serve
 | `FILETUBE_TTS_OPENAI_MODEL` | `tts-1` | The model name sent with each request (Kokoro accepts `kokoro` or `tts-1`). |
 | `FILETUBE_TTS_OPENAI_KEY` | unset | An API key, sent as `Authorization: Bearer <key>`. Leave unset for a local server with no key. It is never written to the logs, the Stats page or any API response. |
 
-At startup FileTube checks once that the server answers (any HTTP reply within
-5 seconds counts) and logs one line: `TTS engine 'openai' at <host> is reachable`
-or `... is unreachable (<reason>)`. If it is unreachable the Listen button stays
-off until the next restart. If the server goes down later, the chapter you ask
-for shows as failed in the reader; ask again once the server is back. Each
+The Listen button is on whenever the engine, URL and voice are set (and FFmpeg
+is present, as in the image); it does not depend on the server being up when
+FileTube starts. If the server is down when you ask for a chapter, that chapter
+shows as failed in the reader; ask again once the server is back. As a diagnostic
+only, FileTube checks the server after it has started (any HTTP reply within
+10 seconds counts) and logs `TTS engine 'openai' at <host> is reachable` or
+`... is unreachable (<reason>)`, trying up to 3 times, 30 seconds apart. Each
 paragraph's request gives up after 2 minutes, and a reply over 64 MB for one
 paragraph is refused (an error reply is read only up to its first 4 KB).
 Stats > About shows the engine as "OpenAI-compatible server".
