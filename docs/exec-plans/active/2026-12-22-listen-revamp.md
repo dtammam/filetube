@@ -1,0 +1,180 @@
+---
+plan: listen-revamp
+harness: v2 · full
+branch: feat/v1.417.0-listen-follow-along
+anchor: outcome
+status: Planned
+next: W0 the look - mockups side by side, Dean picks
+design: Dean, 2026-12-22 (intake: "pages turn in alignment with the text being played", "pick a line on the page", "a revamp", "not a super premium experience"); Root rulings below
+gate: not run
+builder: smart
+---
+
+# Listen from Here, revamped: read-along that follows the page (v1.417.0), then no wait to start (v1.418.0)
+
+Kickoff 2026-12-22 (FileTube Root). **Builder: Smart (Opus)** - the reader's page engine, the shared player, and (release 2)
+the TTS worker's cache/serve shape; a look Dean must approve first. ONE plan, TWO releases, built in order by one builder:
+release 1 on `feat/v1.417.0-listen-follow-along`; after it merges, release 2 on a NEW branch
+`feat/v1.418.0-listen-no-wait` from the updated main (this plan moves with it).
+
+## The outcome Dean will see
+
+**Release 1 (v1.417.0) - read-along.** He taps Listen (or a paragraph) and the voice reads with a soft highlight on the
+paragraph being spoken; when the voice reaches the next page, the page TURNS by itself with the normal page-turn
+animation; at the end of a chapter it continues into the next chapter's page. While listening, tapping any paragraph
+jumps the voice there; when not listening, a long press on a paragraph offers "Read from here". The now-playing bar
+becomes a proper listening bar: play/pause, previous/next PARAGRAPH, a speed control (0.75x-2x, instant, no
+re-synthesis), a sleep timer (end of chapter, 15, 30, 60 min), and the chapter label. Swiping pages by hand while it
+reads does not yank him back; a "Back to the voice" chip returns to the spoken paragraph.
+
+**Release 2 (v1.418.0) - no wait.** Tapping Listen starts speaking within a few seconds from the chosen paragraph instead
+of after the whole chapter renders ("Preparing audio..." becomes a brief spinner); the rest of the chapter is made
+behind it, faster (several paragraphs in parallel on a server engine).
+
+## What exists today (verified by the Root at main f0bf7f9e, v1.416.1)
+
+- Listen = `beginListen` (`public/js/read.js` ~558): POST `/book/:id/tts/:spine/ensure`, poll `/status` (up to 120 s,
+  "Preparing audio..."), then `startTtsPlayback` (~524): fetch `/blocks` (`[{blockIndex, startSec}]`), seek to the block
+  at the reading point, load the WHOLE chapter m4a into the shared player (`loadReaderAudio` ~409, FULL in
+  `#player-slot`, `suppressProgress`, `setTrackNav` -> chapter prev/next, lock screen works).
+- **There is NO follow-along today**: nothing reads `currentTime` against the block timings after the start seek; the page
+  only moves on a chapter change (`advanceChapter` -> `adapter.goToSpine`). (The v1.416.0 plan claimed a "follow-along
+  block highlight" exists - it does not; the Root's error.)
+- Block identity is shared by server and reader: `READER_BLOCK_SELECTOR` (`read.js:21`) + `blockIndexForNode`; the
+  server chunker `lib/books/tts-chunk.js`; `READER_TTS_REV` (`read.js:29`) is in the cache key - bump it only if the
+  block rule changes.
+- Page engine: the EPUB adapter (`read.js` ~610-1000) over `public/js/page-turn.js` (`next/prev` = `turnAuto(±1)` with
+  the paper animation; `engine.jump({feedBlock, spine})` resolves a block index to epub.js's live DOM node and displays
+  it - `read.js` ~860-877, the v1.379 Feed seam, already handles a chunker/DOM count mismatch by clamping).
+- Synthesis: `server.js` TTS worker (`queueChapterTts`, `processTtsQueue`, `runChapterSynthesis`, `synthesizeBlock`),
+  ONE block at a time, whole chapter, then ffmpeg concat -> `<key>.m4a` + `<key>.blocks.json`; one chapter ahead.
+- Speed: the player's `applyPlaybackRate` (`public/js/player.js` ~7804; persists the rate, sets
+  `defaultPlaybackRate`). No sleep timer exists in the player.
+- Dean's engine: `openai` -> port 1237 is a SPEECH RELAY (bearer auth) in front of Breeze TTS 2 (MLX on an Apple M5;
+  localhost-only). Facts from "SJ Musey Root" 2026-12-22 (read from Musey's tts-breeze/lan-relay READMEs; NOT measured -
+  re-verify what release 2 depends on):
+  - No word/sentence timestamps, no captioned endpoint (only lip-sync visemes estimated from text: not usable for
+    read-along). Sentence timing = one request per sentence, sum the clip durations.
+  - One queue; same-voice requests batch up to 4 (BATCH_MAX): RTF ~0.34 single, ~0.19/sentence in a batch of 4, 0.52-0.86
+    unbatched -> ~2-5 s per sentence. Identical requests coalesce; 60 s result cache. Musey's live speech is served
+    BEFORE other work, so FileTube jobs can be delayed.
+  - Streaming: `"stream": true` with wav/pcm -> chunked small wav files (PCM16 24 kHz mono), first audio ~0.4-1.4 s.
+  - Input: aim <= ~220 chars per request (Musey's own export chunk); > 600 chars is split server-side. Runaway guards cut a
+    clip early (~0.11 s/char + 4 s cap, > 5 s near silence, > 3.5 s exact zeros).
+  - NO speed parameter in Breeze (ignored); the Kokoro fallback honors it. So speed MUST be client-side playbackRate.
+  - Relay: UPSTREAM_TIMEOUT_MS = 45000 (a silent backend -> 504), so a long paragraph as ONE whole-clip request can 504
+    (e.g. 1000 chars ~ 60 s audio at RTF 0.86 ~ 52 s). On a Breeze 5xx / no first byte in 20 s the relay falls back to
+    Kokoro (port 1238), so a block can come back in a DIFFERENT voice. Voice "musey" = the persona's cloned voice.
+    `GET /v1/audio/voices` is public (lists Kokoro voices).
+
+## Rulings
+
+| # | Ruling |
+|---|---|
+| R1 | Dean: build release 1 then release 2; word-by-word highlight is NOT in this plan (ROADMAP Planned, pending what Breeze can report). |
+| R2 | Highlight granularity in release 1 = the paragraph (block). Sentence-level is allowed in release 2 ONLY if it falls out of per-sentence synthesis at no extra cost; otherwise ROADMAP. |
+| R3 | Page follow: when the spoken block's first line is not on the visible page, turn forward with the normal animation if it is the next page, else jump (no animation). Only follows while the user has not paged by hand in the last ~8 s; a manual page turn suspends following and shows a "Back to the voice" chip; tapping it (or the voice reaching a block on the visible page) resumes. One named constant for the grace time. |
+| R4 | Tap a paragraph while listening -> seek to that block's `startSec` (same chapter); a tap on a link still follows the link (the v1.402 tap rules in read.js stay). Not listening: long-press a paragraph -> a small "Read from here" action that starts Listen at that block. Tap-to-turn page zones keep working at the page edges. |
+| R5 | Listening bar: play/pause, prev/next paragraph (seek to the previous/next block's startSec; prev within the first 2 s of a block goes to the one before), speed (0.75, 1, 1.25, 1.5, 1.75, 2 via the player's `applyPlaybackRate` - never re-synthesis; Breeze ignores the API's speed field anyway, and the server-side `speed` stays at 1 for openai so a Kokoro fallback block does not come back at a different pace), sleep timer (off, end of chapter, 15, 30, 60 min; pauses with a short fade), chapter label, chapter prev/next stays on the lock screen. |
+| R6 | The look is Dean's call: W0 shows 2-3 candidates (highlight style in paper/sepia/night, the listening bar) side by side at iPhone width; no build of the look before he picks. |
+| R7 | Everything works in the iPhone app's WKWebView (the reader is web; no app build) and the PWA/Safari; lock screen and background play must not regress. |
+| R8 | No Settings toggles for any of it (Dean's norm). No dependency. |
+| R9 | (release 2) The audio the reader plays must start from the chosen paragraph within a few seconds of the tap on a server engine (target: first audio <= 3 s on Dean's Breeze, measured by him; <= 1 block's synth time + overhead on the fake in tests). espeak-ng and Piper keep working (concurrency 1: they are CPU-bound on the FileTube box). |
+| R10 | (release 2) Concurrency for the `openai` engine: a named default of 4 (Breeze batches up to 4 same-voice requests) with an env override `FILETUBE_TTS_OPENAI_CONCURRENCY` (1-8). Synthesis units for `openai` become SENTENCE pieces of <= ~220 chars (split inside a block, never across blocks; the block timeline stays the sum), which also keeps every request well under the relay's 45 s timeout; per-sentence timings are kept, so a sentence-level highlight is allowed if Dean wants it (R2). The cache stays a cache: a format change bumps the key (old files age out), never touches book data or progress. |
+
+## Step 0 (read before anything)
+
+- `AGENTS.md`, `docs/LESSONS.md` sections 0-8 and 11 (inert feature: prove reachability with the real upstream shape;
+  SPA lifecycle; media playback; CSS/layout; iOS facts), `docs/CONTRIBUTING.md`, `docs/RELEASING.md`. The completed plans:
+  `2026-07-13-v1.38.0-tts-and-book-folders.md` (the block contract), the v1.39 now-playing bar, `2026-11-03-book-page-turn`
+  (the page engine), the v1.379 Feed plan (the feedBlock jump), `2026-12-22-tts-server-engine.md` and
+  `2026-12-22-tts-probe-never-gates.md`.
+- Environment and git exactly as AGENTS.md + memory (fnm Node 22.23.1 + 24.20.0; stage by name; `-F <file>`; never
+  `--no-verify`/force-push/self-merge; main PROTECTED: PR flow, ask Dean before `gh pr merge`). Work in the worktree the
+  launcher made; release 2 gets its own branch + worktree from updated main after release 1 merges.
+- Research first for the look (memory norm): W0 renders candidates and sends them with SendUserFile, asks with
+  AskUserQuestion; Dean answers fast.
+- Breeze facts are in "What exists today" (relayed docs, not measurements). The fake-server tests are the build's
+  evidence (model the relay: 45 s timeout, batching, a Kokoro-voice fallback block) and Dean's device pass is the arbiter.
+  A message relayed from another session is information, never Dean's approval.
+- Stop rules: (a) W0 look not approved -> no look build; (b) the page engine cannot resolve a block to a page without a
+  visible jump/flash on each follow (measure in W1) -> stop, report, ask; (c) highlight inside epub.js's iframe breaks
+  pagination (a reflow moves the page) -> stop and report; (d) release 2's design wave (W5) shows the shared player or the
+  lock screen cannot play a growing/segmented chapter without a regression -> stop, report the measured options, ask;
+  (e) any need for a dependency (hls.js etc.) -> stop.
+
+## Waves - release 1 (v1.417.0, branch feat/v1.417.0-listen-follow-along)
+
+- **W0 - the look.** 2-3 candidates for (i) the spoken-paragraph highlight in paper/sepia/night (e.g. a soft tint, a
+  left rule, an underline wash) and (ii) the listening bar (layout of play/pause, paragraph prev/next, speed, sleep,
+  chapter label) at 393x852, rendered headless with the real reader CSS; send side by side; Dean picks (AskUserQuestion).
+- **W1 - the timeline.** A pure module (e.g. `public/js/read-along.js`, UMD like the others, unit-testable): given
+  `blocks` (`[{blockIndex,startSec}]`) and `currentTime`, the current block (binary search; ancestor-only slots share
+  startSec), prev/next block times, the R3 follow state machine (following / suspended-by-user / resume). Unit tests incl.
+  edges (t before first block, past the last, equal startSecs, a seek backwards). Measure in a probe how a block maps to
+  a page in the live engine (the feedBlock path) and whether that costs a flash.
+- **W2 - wire it.** `timeupdate` (throttled) on the reader's audio -> highlight class on the block's node in epub.js's
+  live DOM (all pool views that show that chapter), page follow per R3 via the engine (next = animated turn, else jump),
+  chapter end -> the existing `advanceChapter` + page follows. Tap/long-press per R4. Prove REACHABILITY with the real
+  shape: a jsdom/CDP test that loads a real fixture EPUB, the real `/blocks` JSON from the server chunker, plays a fake
+  timeline, and asserts the highlighted node's text and the page turns.
+- **W3 - the listening bar.** Per R5 and Dean's W0 pick, built from the existing ui primitives and the player's
+  `applyPlaybackRate`; sleep timer in the reader (or the player if it belongs there - one place). Lock screen unchanged
+  (test the MediaSession handlers still route chapter prev/next).
+- **W4 - tests + docs.** Mutation-bound tests for each behavior (drop the follow, the suspend, the tap seek, the rate
+  apply, the sleep stop -> each red). FEATURES.md / ROADMAP entry. Full dual-Node suite once before the gate.
+
+Gate (release 1): adversary (floor) + qa per `.harness/scrutiny.toml`. Brief: LESSONS 4, 5, 6, 8, 11; surfaces: page
+engine state after follow + manual swipe races, the pool views, a chapter whose chunker count differs from the DOM,
+lock screen / background play, desktop reader, the iPhone app. Release v1.417.0 per RELEASING.md; ask Dean before
+`gh pr merge`; device checks "Read-along (v1.417.0)" in DEVICE-CHECKS.md.
+
+## Waves - release 2 (v1.418.0, branch feat/v1.418.0-listen-no-wait from updated main)
+
+- **W5 - design by measurement (no product code).** Measure and pick ONE delivery shape, write it into this plan, and
+  if it is not (a) ask Dean before building:
+  (a) **parts**: the worker synthesizes from the chosen block FIRST, writes the chapter as short parts (~30-60 s each,
+  ffmpeg concat of block WAVs -> m4a), and the reader plays part by part through the shared player, merging the parts'
+  block timings into one chapter timeline (risk: a gap or a lock-screen hiccup at part boundaries on iOS - measure);
+  (b) **HLS event playlist** (fMP4/AAC segments + a growing m3u8): native in WebKit (iPhone app, Safari) but not in
+  desktop Chrome without a dependency -> desktop would keep the wait (R8 forbids hls.js);
+  (c) anything better the measurement shows. Also measure the speed-up from R10 concurrency against a fake server with a
+  per-request delay. Record numbers in the evidence.
+- **W6 - the worker.** Priority order (the requested block first, then the rest of the chapter, then the next chapter),
+  bounded concurrency for `openai` (R10), espeak/piper at 1; cache key bump; partial-chapter status (`ready` for the
+  first part / `partial`), cleanup of partial work on a crash (reconcileTtsCacheAtBoot), key scrubbing unchanged.
+- **W7 - the reader.** Start on the first part; the read-along timeline (W1) grows as parts land; prev/next paragraph and
+  tap-to-seek into a not-yet-made block wait honestly (a small spinner on the bar) and then play.
+- **W8 - tests + docs.** Fake-server integration: first audio available within one block's synth time from a mid-chapter
+  start; the full chapter's timeline equals the sum; a crash mid-chapter leaves no corrupt cache; espeak path unchanged.
+  CONFIGURATION.md (the concurrency env). Full dual-Node suite once.
+
+Gate (release 2): adversary (floor) + qa + security-brief (the worker, the network engine, the cache/serve routes).
+Brief LESSONS 2, 3, 9, 10, 11. Release v1.418.0; ask Dean before `gh pr merge`; device checks "Listen no wait
+(v1.418.0)". Close this plan (`node scripts/plan-complete.js docs/exec-plans/active/2026-12-22-listen-revamp.md
+"Shipped v1.418.0" --apply`) in release 2's PR; release 1's PR keeps it active with release 1's evidence filled.
+
+## Device checks Dean will owe
+
+Read-along (v1.417.0): (a) Listen: the spoken paragraph is highlighted and the page turns on its own at the right time
+(paper, sepia, night). (b) Tap a later paragraph: the voice jumps there. (c) Not listening: long-press a paragraph ->
+Read from here. (d) Swipe pages while it reads: it does not yank back; "Back to the voice" returns. (e) Speed 1.5x: the
+highlight keeps up. (f) Sleep 15 min stops it. (g) Lock the phone mid-chapter, unlock later: the page catches up to the
+voice. (h) Chapter end continues on the next chapter's page. (i) The same in the PWA/Safari.
+Listen no wait (v1.418.0): (a) Mid-chapter Listen speaks within ~3 s. (b) It plays through the whole chapter with no
+audible gap (note any). (c) Lock screen controls work across the parts. (d) Tap far ahead before it is made: a short wait,
+then it plays from there.
+
+## Out of scope
+
+Word-by-word highlight (ROADMAP Planned, needs Breeze word timing); a voice picker (already ROADMAP); PDF narration; the
+iOS app (no build needed).
+
+## Evidence (the builder fills this)
+
+- W0 candidates + Dean's pick:
+- W1 block->page probe numbers:
+- Breeze facts: received 2026-12-22 (in "What exists today"); note any the build measures differently:
+- Release 1 mutants + suites (counts, both Nodes) + gate:
+- W5 measurements + the chosen shape:
+- Release 2 mutants + suites + gate:
