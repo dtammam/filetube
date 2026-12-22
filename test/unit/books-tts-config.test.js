@@ -41,3 +41,72 @@ test('empty-string env values fall back to defaults (never "" paths)', () => {
   assert.strictEqual(c.piperBin, 'piper');
   assert.strictEqual(c.piperModel, null);
 });
+
+// ---- v1.416.0: the openai engine (an OpenAI-compatible TTS server) ----------
+
+const { openaiConfigured, parseEngineVersion } = require('../../lib/books/tts-config');
+
+test('v1.416.0 openai: selected only by FILETUBE_TTS_ENGINE=openai; the default env is unchanged (piper)', () => {
+  assert.strictEqual(parseTtsConfig({ FILETUBE_TTS_ENGINE: 'openai' }).engine, 'openai');
+  assert.strictEqual(parseTtsConfig({}).engine, 'piper', 'no env => piper, exactly as before');
+  assert.strictEqual(parseTtsConfig({ FILETUBE_TTS_ENGINE: 'OpenAI' }).engine, 'piper', 'exact value only');
+  // The openai vars alone never switch the engine.
+  const c = parseTtsConfig({ FILETUBE_TTS_OPENAI_URL: 'http://kokoro:8880/v1', FILETUBE_TTS_OPENAI_VOICE: 'af_bella' });
+  assert.strictEqual(c.engine, 'piper');
+  assert.strictEqual(openaiConfigured(c), false);
+});
+
+test('v1.416.0 openai: the five vars parse; model defaults to tts-1; no voice default; key absent => null', () => {
+  const c = parseTtsConfig({ FILETUBE_TTS_ENGINE: 'openai', FILETUBE_TTS_OPENAI_URL: 'http://kokoro:8880/v1' });
+  assert.strictEqual(c.openaiUrl, 'http://kokoro:8880/v1');
+  assert.strictEqual(c.openaiModel, 'tts-1');
+  assert.strictEqual(c.openaiVoice, null, 'no default voice');
+  assert.strictEqual(c.openaiKey, null, 'no key');
+  assert.strictEqual(openaiConfigured(c), false, 'missing voice => not lit');
+  assert.strictEqual(activeBin(c), null, 'no binary to spawn');
+  assert.strictEqual(parseEngineVersion('openai', 'v 1.2.3'), null, 'no version for a server engine');
+
+  const full = parseTtsConfig({
+    FILETUBE_TTS_ENGINE: 'openai',
+    FILETUBE_TTS_OPENAI_URL: ' https://tts.example.lan/v1/ ',
+    FILETUBE_TTS_OPENAI_MODEL: 'kokoro',
+    FILETUBE_TTS_OPENAI_VOICE: 'af_bella',
+    FILETUBE_TTS_OPENAI_KEY: 'sk-secret-123',
+  });
+  assert.strictEqual(full.openaiUrl, 'https://tts.example.lan/v1', 'trimmed, trailing slash dropped');
+  assert.strictEqual(full.openaiModel, 'kokoro');
+  assert.strictEqual(full.openaiVoice, 'af_bella');
+  assert.strictEqual(full.openaiKey, 'sk-secret-123');
+  assert.strictEqual(openaiConfigured(full), true);
+});
+
+test('v1.416.0 openai: missing URL, empty strings, or a non-http URL => not lit', () => {
+  const base = { FILETUBE_TTS_ENGINE: 'openai', FILETUBE_TTS_OPENAI_VOICE: 'alloy' };
+  assert.strictEqual(openaiConfigured(parseTtsConfig(base)), false, 'no URL');
+  assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: '' })), false);
+  assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'file:///etc/passwd' })), false);
+  assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'kokoro:8880/v1' })), false);
+  assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'http://' })), false);
+  assert.strictEqual(openaiConfigured(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'http://k:8880/v1', FILETUBE_TTS_OPENAI_VOICE: '  ' })), false, 'blank voice');
+  const c = parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_URL: 'http://k:8880/v1', FILETUBE_TTS_OPENAI_MODEL: '', FILETUBE_TTS_OPENAI_KEY: '' });
+  assert.strictEqual(c.openaiModel, 'tts-1', 'empty model => default');
+  assert.strictEqual(c.openaiKey, null, 'empty key => none');
+  // A key pasted with a trailing newline (a common .env slip) is trimmed, else the
+  // server sees `Bearer sk-x\n` and refuses it.
+  assert.strictEqual(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_KEY: ' sk-x\n' }).openaiKey, 'sk-x');
+  assert.strictEqual(parseTtsConfig({ ...base, FILETUBE_TTS_OPENAI_KEY: '   ' }).openaiKey, null, 'blank key => none');
+  assert.strictEqual(openaiConfigured(c), true);
+});
+
+test('v1.416.0 openai (R7): the key is not enumerable - JSON, spread, keys and inspect never carry it', () => {
+  const util = require('node:util');
+  const c = parseTtsConfig({
+    FILETUBE_TTS_ENGINE: 'openai', FILETUBE_TTS_OPENAI_URL: 'http://k/v1',
+    FILETUBE_TTS_OPENAI_VOICE: 'alloy', FILETUBE_TTS_OPENAI_KEY: 'sk-LEAKCANARY',
+  });
+  assert.strictEqual(c.openaiKey, 'sk-LEAKCANARY', 'readable directly (the request builder)');
+  assert.ok(!JSON.stringify(c).includes('LEAKCANARY'), 'JSON.stringify');
+  assert.ok(!JSON.stringify({ ...c }).includes('LEAKCANARY'), 'spread');
+  assert.ok(!Object.keys(c).includes('openaiKey'), 'Object.keys');
+  assert.ok(!util.inspect(c).includes('LEAKCANARY'), 'console.log / util.inspect');
+});

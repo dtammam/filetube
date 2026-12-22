@@ -84,3 +84,50 @@ test('buildTtsEncodeArgs: concat demuxer -> mono 96k AAC + faststart, no shell i
      '-y', '/tmp/out.tmp.m4a'],
   );
 });
+
+// ---- v1.416.0: the OpenAI-compatible speech request (pure, no network) -----
+
+test('v1.416.0 buildOpenAiSpeechRequest: method, path join, JSON body fields, speed = clamped rate', () => {
+  for (const base of ['http://kokoro:8880/v1', 'http://kokoro:8880/v1/', 'http://kokoro:8880/v1//']) {
+    const { url } = eng.buildOpenAiSpeechRequest({ url: base, model: 'm', voice: 'v', text: 't', rate: 1 });
+    assert.strictEqual(url, 'http://kokoro:8880/v1/audio/speech', `join from ${base}`);
+  }
+  const { url, init } = eng.buildOpenAiSpeechRequest({
+    url: 'https://tts.lan/v1', model: 'kokoro', voice: 'af_bella', text: 'Hello "world".\nLine two.', rate: 1.5,
+  });
+  assert.strictEqual(url, 'https://tts.lan/v1/audio/speech');
+  assert.strictEqual(init.method, 'POST');
+  assert.strictEqual(init.redirect, 'error', 'never follow a redirect with the request');
+  assert.strictEqual(init.headers['Content-Type'], 'application/json');
+  const body = JSON.parse(init.body);
+  assert.deepStrictEqual(body, {
+    model: 'kokoro', voice: 'af_bella', input: 'Hello "world".\nLine two.', response_format: 'wav', speed: 1.5,
+  });
+  // speed is the CLAMPED rate (R4): our 0.5..2.0 clamp, garbage => 1.
+  const speed = (rate) => JSON.parse(eng.buildOpenAiSpeechRequest({ url: 'http://k/v1', model: 'm', voice: 'v', text: 't', rate }).init.body).speed;
+  assert.strictEqual(speed(3), 2.0);
+  assert.strictEqual(speed(0.1), 0.5);
+  assert.strictEqual(speed('nope'), 1.0);
+  assert.strictEqual(speed(undefined), 1.0);
+  assert.strictEqual(speed(0.75), 0.75);
+});
+
+test('v1.416.0 buildOpenAiSpeechRequest: Authorization Bearer only when a key is set', () => {
+  const withKey = eng.buildOpenAiSpeechRequest({ url: 'http://k/v1', model: 'm', voice: 'v', key: 'sk-abc', text: 't', rate: 1 });
+  assert.strictEqual(withKey.init.headers.Authorization, 'Bearer sk-abc');
+  assert.ok(!withKey.init.body.includes('sk-abc'), 'the key is never in the body');
+  assert.ok(!withKey.url.includes('sk-abc'), 'the key is never in the URL');
+  for (const key of [undefined, null, '']) {
+    const r = eng.buildOpenAiSpeechRequest({ url: 'http://k/v1', model: 'm', voice: 'v', key, text: 't', rate: 1 });
+    assert.ok(!('Authorization' in r.init.headers), `no Authorization header for key=${JSON.stringify(key)}`);
+  }
+});
+
+test('v1.416.0 buildOpenAiProbeRequest: GET <base>/models, redirect not followed, key only when set', () => {
+  const p = eng.buildOpenAiProbeRequest({ url: 'http://kokoro:8880/v1/', key: 'sk-abc' });
+  assert.strictEqual(p.url, 'http://kokoro:8880/v1/models');
+  assert.strictEqual(p.init.method, 'GET');
+  assert.strictEqual(p.init.redirect, 'manual');
+  assert.strictEqual(p.init.headers.Authorization, 'Bearer sk-abc');
+  assert.ok(!('Authorization' in eng.buildOpenAiProbeRequest({ url: 'http://k/v1' }).init.headers));
+});
