@@ -3,8 +3,8 @@ plan: tts-probe-never-gates
 harness: v2 · full
 branch: fix/v1.416.1-tts-probe
 anchor: outcome
-status: Planned
-next: W1 the failing test (a blocked boot loop darkens Listen today)
+status: Building
+next: the full dual-Node suite, then the gate
 design: Dean, 2026-12-22 (device report: no Listen button with a working server); Root re-root-cause below
 gate: not run
 builder: smart
@@ -119,7 +119,23 @@ Any change to synthesis, caps, scrubbing, the cache key; a voice picker; the iOS
 
 ## Evidence (the builder fills this)
 
-- W1 red run on the old code (verbatim):
-- W1 green + mutants:
+- W1 red run on the old code (43b944c2 server.js, Node 22.23.1, the fake server in its own process, a 6000 ms busy-wait
+  after `require('../../server')`), verbatim:
+  `# TTS engine 'openai' at 127.0.0.1:43807 is unreachable (TimeoutError) -- "Listen from Here" disabled (books still work).`
+  `not ok 1 - a boot that blocks the event loop past the probe timeout still lights Listen` /
+  `+   available: false,` `-   available: true,` / `# tests 1 # pass 0 # fail 1`.
+  Control, same test with BLOCK_MS = 0 on the same code: `is reachable -- "Listen from Here" enabled.`, `# pass 1 # fail 0`.
+  So the blocked loop alone makes it dark (stop rule (a) not hit).
+- What changed in the test after the fix: the probe timeout is a clamped env hook (`FILETUBE_TTS_OPENAI_PROBE_TIMEOUT_MS`,
+  with `_PROBE_RETRY_MS`), so the committed test blocks 2.6 s against a 2 s timeout. Added a REAL `node server.js` boot
+  whose listen() is blocked: the probe line comes after the listen line and says reachable first time.
+  `-dark` is renamed `-down` and carries the new contract. The reachable log line lost its `"Listen from Here" enabled`
+  suffix (the probe no longer decides that).
+- W1 green + mutants (sandbox copy of 8d1678e9, all books-tts integration files, unmutated CONTROL green): killed by name:
+  re-gate availability on the probe; the probe flips it off on failure; probe at module load again; drop the retry; never
+  start the probe; unconfigured lit; auth header in the unreachable line; keep probing after reachable. Two gaps found and
+  closed in the follow-up commit: "retry forever" only HUNG (now a 20 s test timeout kills it by name), and
+  "piper/espeak lit without a probe" was not caught by books-tts-unavailable, which was dark only because ffmpeg was
+  absent (now a stub ffmpeg and a missing piper binary; killed by name).
 - Suites (counts, both Nodes):
 - Gate verdicts:

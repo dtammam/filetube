@@ -95,7 +95,7 @@ async function ensureAndSettle() {
   }
 }
 
-test('down for every try: three host-only log lines, then it stops; Listen and Stats stay available', async () => {
+test('down for every try: three host-only log lines, then it stops; Listen and Stats stay available', { timeout: 20000 }, async () => {
   assert.strictEqual(await srv.startTtsServerProbe(), false);
   await new Promise((r) => setTimeout(r, 700)); // past one more retry interval
   assert.deepStrictEqual(probeLines(), [unreachable(1), unreachable(2), unreachable(3)]);
@@ -104,7 +104,7 @@ test('down for every try: three host-only log lines, then it stops; Listen and S
   assert.deepStrictEqual(stats.system.tts, { available: true, engine: 'openai', version: null });
 });
 
-test('down, a chapter fails; the server comes up: the probe retry says reachable and the next ensure reads it', async () => {
+test('down, a chapter fails; the server comes up: the probe retry says reachable and the next ensure reads it', { timeout: 20000 }, async () => {
   assert.strictEqual(await ensureAndSettle(), 'failed');
   const from = probeLines().length;
   const probe = srv.startTtsServerProbe();
