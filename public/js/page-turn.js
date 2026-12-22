@@ -189,7 +189,8 @@ function ptStackCounts(fraction, spread) {
 //   source          the page-viewer source (see the header)
 //   shadeTheme()    the reading theme's name (paper / sepia / night)
 //   reducedMotion() true when the reader asked for less motion (P5: instant turns)
-//   onPlace(viewer) a turn landed or a jump settled: viewer shows the new base page (read.js saves its place)
+//   onPlace(viewer, by)  a turn landed or a jump settled: viewer shows the new base page (read.js saves its place).
+//                   by: 'user' (a drag, a tap, a key), 'follow' (the voice turned it, v1.417.0) or 'jump'
 //   fraction()      the book's fraction read, for the page-edge stacks
 function createPageTurn(opts) {
   const host = opts.host;
@@ -384,7 +385,7 @@ function createPageTurn(opts) {
   }
   function onRigReady(r) {
     maybeSwap(r);
-    if (r === topRig() && !settledOnce && !T) { settledOnce = true; stamp(); if (opts.onPlace) opts.onPlace(current); }
+    if (r === topRig() && !settledOnce && !T) { settledOnce = true; stamp(); if (opts.onPlace) opts.onPlace(current, 'jump'); }
     drain();
     stamp();
   }
@@ -402,13 +403,13 @@ function createPageTurn(opts) {
     if (pending.length) finishNow();
   }
 
-  function beginTurn(dir, cy) {
+  function beginTurn(dir, cy, by) {
     if (T) return false;
     const r = dir > 0 ? rigs.f : rigs.b;
     if (!canTurn(r)) return false;
     r.cy = cy;
     showRig(r);
-    T = { rig: r, dir, p: 0, dy: 0, raf: 0, animTo: 0 };
+    T = { rig: r, dir, p: 0, dy: 0, raf: 0, animTo: 0, by: by || 'user' };
     renderRig(r, 0, 0);
     stamp();
     return true;
@@ -418,6 +419,7 @@ function createPageTurn(opts) {
   // behind), and once it is ready swap it up so the next turn either way is ready; then re-point the landed rig.
   function land() {
     const r = T.rig;
+    const by = T.by;
     base += r.offsets.step;
     T = null;
     const landed = r.views[r.offsets.landRole];
@@ -425,7 +427,7 @@ function createPageTurn(opts) {
     r.ready = false; // it shows the landed picture until it is re-pointed: no turn may start on it
     updateStacks();
     stamp();
-    if (opts.onPlace) opts.onPlace(landed);
+    if (opts.onPlace) opts.onPlace(landed, by);
     const o = r === rigs.f ? rigs.b : rigs.f;
     o.cy = G.H;
     swapAfter = { landed: r, other: o };
@@ -469,9 +471,9 @@ function createPageTurn(opts) {
     renderRig(T.rig, to, 0);
     done(to);
   }
-  function instant(dir) {
+  function instant(dir, by) {
     // P5: Reduce Motion changes the page at once - no curl, no spring.
-    if (!beginTurn(dir, G.H)) return false;
+    if (!beginTurn(dir, G.H, by)) return false;
     T.p = 1; renderRig(T.rig, 1, 0); done(1);
     return true;
   }
@@ -488,6 +490,30 @@ function createPageTurn(opts) {
     settle(1, PT_AUTO_V0 * (PT_SPEED / 100));
   }
 
+  // v1.417.0 read-along: the page follows the voice through these. The book is at rest when nothing is in flight,
+  // held or queued and both directions are painted; only then do the viewers' pages mean what they show, and only
+  // then may the voice move the page (it never fights a finger).
+  function idle() {
+    return Boolean(!destroyed && rigs && settledOnce && !T && !drag && !pending.length && !swapAfter && rigs.f.ready && rigs.b.ready);
+  }
+  // The viewers the reader sees at rest (two in a two-page view), and the ones one forward turn would show.
+  function visibleViewers() {
+    const v = topRig().views;
+    return (G.spread ? [v.other, v.front] : [current]).filter((x) => x && x.present());
+  }
+  function aheadViewers() {
+    const v = rigs.f.views;
+    return (G.spread ? [v.back, v.under] : [v.under]).filter((x) => x && x.present());
+  }
+  // The voice's own forward turn: the same animation as a tap's, but refused (false) unless the book is at rest.
+  function follow() {
+    if (!idle()) return false;
+    if (opts.reducedMotion && opts.reducedMotion()) return instant(1, 'follow');
+    if (!beginTurn(1, G.H, 'follow')) return false;
+    settle(1, PT_AUTO_V0 * (PT_SPEED / 100));
+    return true;
+  }
+
   // ---- Input. Every move renders straight away (transforms only). Pointer events arrive from the page
   // around the book (inputRoot) and from inside each viewer's document (read.js attaches through
   // attachDocument), each mapped to the book's own coordinates.
@@ -502,6 +528,7 @@ function createPageTurn(opts) {
     if (T && T.raf) {
       // Catch a page in flight: it stops under the finger and follows it from there.
       caf(T.raf); T.raf = 0;
+      T.by = 'user'; // a page the voice was turning is the reader's once it is caught
       Object.assign(d, { started: true, caught: true, dir: T.dir, p0: T.p, dy0: T.dy, animTo: T.animTo });
     } else if (T) return;
     drag = d;
@@ -619,6 +646,10 @@ function createPageTurn(opts) {
     isCurrent: (v) => v === current && !T && !swapAfter,
     current: () => current,
     turning: () => Boolean(T),
+    idle,
+    visibleViewers,
+    aheadViewers,
+    follow,
     layout: () => G,
     viewers: () => viewers.slice(),
     refreshStacks: updateStacks,

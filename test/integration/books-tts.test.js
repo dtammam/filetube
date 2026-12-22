@@ -238,3 +238,86 @@ test('T12: POST /api/cache/clear purges unprotected tts-cache + resets status, b
   assert.ok(audio[bookId] && audio[bookId]['0'] && audio[bookId]['0'].status === 'ready', 'spared chapter keeps its ready status');
   assert.strictEqual(audio[bookId]['1'], undefined, 'a purged chapter\'s status row is dropped');
 });
+
+// ---- v1.417.0 (R11): Re-record narration + Clear narration audio ----------------------------------------------------
+// Two books with every chapter cached on disk, a transcode beside them, and nothing recently served unless a test serves it.
+const cacheDirOf = () => path.join(process.env.DATA_DIR, 'tts-cache');
+async function narrationReady(id, spine) {
+  await fetch(`${base}/book/${id}/tts/${spine}/ensure`, { method: 'POST' });
+  for (let i = 0; i < 200; i++) {
+    const s = await (await fetch(`${base}/api/books/${id}/tts/${spine}/status`)).json();
+    if (s.status === 'ready') return booksDb.read().audio[id][String(spine)].key;
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  throw new Error('never ready');
+}
+const filesOf = (key) => ['.m4a', '.blocks.json'].map((x) => path.join(cacheDirOf(), key + x));
+const onDisk = (key) => filesOf(key).every((p) => fs.existsSync(p));
+async function twoBooks(name) {
+  const dir = path.join(process.env.DATA_DIR, 'books');
+  for (const n of ['a', 'b']) {
+    fs.writeFileSync(path.join(dir, `${name}-${n}.epub`), buildEpub({ title: `${name} ${n}`, chapters: ['<p>One.</p>', '<p>Two.</p>', '<p>Three.</p>'] }));
+  }
+  await scanBooks();
+  const items = Object.values(booksDb.read().items);
+  return ['a', 'b'].map((n) => items.find((b) => b.filePath.endsWith(`${name}-${n}.epub`)).id);
+}
+
+test('R11: Re-record narration deletes THIS book\'s chapters and rows, never another book\'s, and the next Listen makes them again', async () => {
+  const [a, b] = await twoBooks('rerec');
+  const a0 = await narrationReady(a, 0); const a2 = await narrationReady(a, 2);
+  const b0 = await narrationReady(b, 0);
+  fs.writeFileSync(path.join(cacheDirOf(), '.tmp-other'), 'x');
+  const res = await fetch(`${base}/api/books/${a}/narration`, { method: 'DELETE' });
+  assert.strictEqual(res.status, 200);
+  const out = await res.json();
+  assert.ok(out.removed >= 4, `both files of each chapter (${out.removed})`);
+  assert.strictEqual(out.kept, 0);
+  assert.ok(!onDisk(a0) && filesOf(a2).every((p) => !fs.existsSync(p)), 'this book\'s audio is gone');
+  assert.strictEqual(booksDb.read().audio[a], undefined, 'and its status rows');
+  assert.ok(onDisk(b0), 'the other book keeps its audio');
+  assert.strictEqual(booksDb.read().audio[b]['0'].status, 'ready', 'and its row');
+  assert.ok(fs.existsSync(path.join(cacheDirOf(), '.tmp-other')), 'an in-flight temp is the worker\'s');
+  assert.strictEqual(await narrationReady(a, 0), a0, 'made again under the same key');
+  assert.ok(onDisk(a0));
+});
+
+test('R11: a chapter being streamed is spared, keeps its row, and is made again at the first Listen after it goes idle', async () => {
+  const [a] = await twoBooks('spare');
+  const k0 = await narrationReady(a, 0); const k1 = await narrationReady(a, 1);
+  await fetch(`${base}/book/${a}/tts/0`); // somebody is hearing chapter 0
+  const out = await (await fetch(`${base}/api/books/${a}/narration`, { method: 'DELETE' })).json();
+  assert.strictEqual(out.kept, 1);
+  assert.ok(onDisk(k0), 'never yanked from under a listener');
+  assert.strictEqual(booksDb.read().audio[a]['0'].status, 'ready');
+  assert.ok(!fs.existsSync(filesOf(k1)[0]), 'the idle chapter went');
+  fs.writeFileSync(filesOf(k0)[0], 'OLD VOICE');
+  await narrationReady(a, 0);
+  assert.strictEqual(fs.readFileSync(filesOf(k0)[0], 'utf8'), 'OLD VOICE', 'still being served: it plays on as it is');
+  const realNow = Date.now;
+  Date.now = () => realNow() + 11 * 60 * 1000; // the ten minutes pass
+  try { await fetch(`${base}/book/${a}/tts/0/ensure`, { method: 'POST' }); } finally { Date.now = realNow; }
+  await narrationReady(a, 0);
+  assert.notStrictEqual(fs.readFileSync(filesOf(k0)[0], 'utf8'), 'OLD VOICE', 'made again');
+});
+
+test('R11: Clear narration audio empties the narration of every book and leaves transcodes alone', async () => {
+  const [a, b] = await twoBooks('clearall');
+  const ka = await narrationReady(a, 0); const kb = await narrationReady(b, 0);
+  const transcodes = path.join(process.env.DATA_DIR, 'transcoded');
+  fs.mkdirSync(transcodes, { recursive: true });
+  const kept = ['aaaa.mp4', 'bbbb.m4a'].map((n) => path.join(transcodes, n));
+  for (const p of kept) fs.writeFileSync(p, 'transcode');
+  const size = async () => (await (await fetch(`${base}/api/cache/size`)).json());
+  const before = await size();
+  const res = await fetch(`${base}/api/cache/clear-narration`, { method: 'POST' });
+  assert.strictEqual(res.status, 200);
+  assert.ok(!onDisk(ka) && !onDisk(kb));
+  assert.ok(kept.every((p) => fs.existsSync(p)), 'no transcode was touched');
+  assert.ok(JSON.stringify(before).length > 2, 'the size read still answers');
+  for (const p of kept) fs.unlinkSync(p);
+});
+
+test('R11: an unknown book is 404', async () => {
+  assert.strictEqual((await fetch(`${base}/api/books/nope/narration`, { method: 'DELETE' })).status, 404);
+});

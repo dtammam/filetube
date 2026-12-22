@@ -84,6 +84,8 @@ const WRITE_ROUTES = [
   ['POST', '/api/books/scan', undefined],
   ['POST', '/api/music/scan', undefined],
   ['POST', '/api/cache/clear', undefined],
+  ['POST', '/api/cache/clear-narration', undefined], // v1.417.0
+  ['DELETE', '/api/books/nope/narration', undefined], // v1.417.0
   ['DELETE', '/api/podcasts/episodes/nope', undefined], // W4: content delete, moved to this gate
 ];
 

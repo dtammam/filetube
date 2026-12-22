@@ -14,7 +14,9 @@ const path = require('node:path');
 const JS = path.join(__dirname, '..', '..', 'public', 'js');
 const RULE = /^[A-Z][a-z]*( [a-z0-9]+){0,2}$/;
 // proper nouns and acronyms the sentence-case pattern cannot express
-const ALLOWED = new Set(['Move to Trash', 'Move these to Trash', 'Share with AI', 'Copy for AI']);
+const ALLOWED = new Set(['Move to Trash', 'Move these to Trash', 'Share with AI', 'Copy for AI',
+  // v1.417.0, Dean's own names (plan 2026-12-22-listen-revamp R3, R11): the reader's chip, and a hyphenated verb
+  'Back to the voice', 'Re-record narration']);
 
 function sourceLabels() {
   const out = [];

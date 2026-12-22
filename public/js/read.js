@@ -81,6 +81,8 @@ function readerMoreMenuItems(state) {
       ? { value: 'pdf-layout', icon: 'menu_book', label: 'Turn pages' }
       : { value: 'pdf-layout', icon: 'view_list', label: 'Scroll pages' });
   }
+  // v1.417.0 (R11): only where Listen works, for somebody who may clear the cache.
+  if (state && state.canRerecord) items.push({ value: 'rerecord', icon: 'refresh', label: 'Re-record narration', danger: true });
   return items;
 }
 
@@ -243,6 +245,15 @@ if (typeof module !== 'undefined' && module.exports) {
   let listenBusy = false;     // guards overlapping Listen/chapter-advance requests
   let readerKeyHandler = null;  // init()'s arrow-key handler; v1.402.0 also hears it from inside a chapter
                                 // (a press in the page's text gives that document the keyboard focus)
+  // v1.417.0 read-along (plan 2026-12-22-listen-revamp). `voice` is the chapter being read aloud, null when nothing is:
+  // { id, spine, timeline, spoken, duration, ready, held, follow, index, jumpKey }. `ready` = the clock is this chapter's
+  // (its start seek has been made), `held` = the chapter has ended and the clock means nothing until it plays again.
+  let voice = null;
+  let voiceNudge = null;      // a pending second look at the page once it is at rest
+  let canListen = false;      // an engine is set up and this book is an EPUB
+  let readerRoot = null;
+  let voiceOffer = null;      // the "Read from here" on show: { spine, block }
+  let tocSpines = [];         // the contents as [{ spine, label }], for the bar's chapter name
   let sizeReaderSurface = null; // init() exposes its measure-and-fit fn so the
                                 // narration bar reveal can re-fit the chassis
   // UI pass sweep S10: the reader's sheets (Contents, Aa, More) live on <body>, outside
@@ -420,6 +431,8 @@ if (typeof module !== 'undefined' && module.exports) {
       artUrl: `/bookcover/${encodeURIComponent(bookId)}`,
       readerHref: `/read.html?b=${encodeURIComponent(bookId)}`,
       suppressProgress: true,
+      autoAdvanceViaTrackNav: true, // v1.417.0: a chapter's end goes on to the next one (onNext below), as music does
+      ignoreLoop: true,             // and a Loop left on by a song never holds the book on one chapter
     }, { slot });
     // No dock() -- keep it FULL in the reader bar.
     const bar = root.querySelector('#reader-nowplaying');
@@ -448,19 +461,158 @@ if (typeof module !== 'undefined' && module.exports) {
     return document.getElementById('media-player');
   }
 
-  // Reflect the currently-playing chapter in the bar (label + prev/next enabled).
-  function updateNowPlayingChrome(root, spineIndex) {
-    const label = root.querySelector('#reader-np-chapter');
-    if (label) {
-      label.textContent = (typeof spineIndex === 'number')
-        ? (spineCount ? `Chapter ${spineIndex + 1} of ${spineCount}` : `Chapter ${spineIndex + 1}`)
-        : '';
-    }
-    const prev = root.querySelector('#reader-np-prev');
-    const next = root.querySelector('#reader-np-next');
-    if (prev) prev.disabled = !(typeof spineIndex === 'number' && spineIndex > 0);
-    if (next) next.disabled = !(typeof spineIndex === 'number' && spineCount != null && spineIndex < spineCount - 1);
+  // ---- v1.417.0 read-along: the listening bar and the page following the voice ----
+  // The rules are read-along.js (pure); the page is the EPUB adapter's voice* methods; this is the wiring.
+  const RA = () => window.FileTubeReadAlong;
+  function readerPlayer() { return (window.FileTube && window.FileTube.player) || null; }
+  function mediaEl() { return document.getElementById('media-player'); }
+  // The voice this reader started is still what the shared player holds (a listener on the shared element must never
+  // act on somebody else's media).
+  function voiceIsLoaded() {
+    const player = readerPlayer();
+    return Boolean(voice && player && player.currentId === voice.id);
   }
+  function setIcon(btn, name) {
+    const use = btn && btn.querySelector('use');
+    if (use && use.getAttribute('href') !== `#i-${name}`) use.setAttribute('href', `#i-${name}`);
+  }
+  function setText(node, text) { if (node && node.textContent !== text) node.textContent = text; }
+
+  function paintListeningBar(root) {
+    const mp = mediaEl();
+    if (!voice || !mp || !RA()) return;
+    const player = readerPlayer();
+    setText(root.querySelector('#reader-np-chapter'), RA().raChapterLabel(tocSpines, voice.spine, spineCount));
+    const known = voice.ready && !voice.held;
+    const rate = player && typeof player.getRate === 'function' ? player.getRate() : 1;
+    setText(root.querySelector('#reader-np-left'), known ? RA().raTimeLeftLabel(mp.currentTime, mp.duration, rate) : '');
+    const fill = root.querySelector('#reader-np-fill');
+    const p = voice.held ? 1 : (known && mp.duration > 0 ? Math.min(1, mp.currentTime / mp.duration) : 0);
+    if (fill) fill.style.setProperty('--p', p.toFixed(4));
+    const play = root.querySelector('#reader-np-play');
+    if (play) {
+      setIcon(play, mp.paused ? 'play_arrow' : 'pause');
+      const name = mp.paused ? 'Play' : 'Pause';
+      if (play.getAttribute('aria-label') !== name) play.setAttribute('aria-label', name);
+    }
+    const speed = root.querySelector('#reader-np-speed');
+    if (speed) {
+      setText(speed.querySelector('.ui-btn__label'), RA().raRateLabel(rate));
+      speed.setAttribute('aria-label', `Speed, ${RA().raRateLabel(rate)}`);
+    }
+    const sleep = root.querySelector('#reader-np-sleep');
+    const on = Boolean(player && typeof player.getSleepTimer === 'function' && player.getSleepTimer() !== 'off');
+    if (sleep) { sleep.setAttribute('aria-pressed', on ? 'true' : 'false'); setIcon(sleep, on ? 'bedtime.fill' : 'bedtime'); }
+  }
+
+  // The one chip over the page's foot: "Back to the voice" while following is suspended, or "Read from here" after a
+  // long press. Written only when it changes.
+  function paintChip(root, kind) {
+    const chip = root.querySelector('#reader-voice');
+    const ui = readerUi();
+    if (!chip || !ui || chip.dataset.kind === kind) return;
+    chip.dataset.kind = kind;
+    chip.hidden = !kind;
+    if (!kind) { chip.replaceChildren(); return; }
+    chip.replaceChildren(kind === 'back'
+      ? ui.button({ variant: 'primary', size: 'md', pill: true, icon: 'headphones', label: 'Back to the voice', doc: chip.ownerDocument })
+      : ui.button({ variant: 'primary', size: 'md', pill: true, icon: 'play_arrow', label: 'Read from here', doc: chip.ownerDocument }));
+  }
+  function dropOffer() { voiceOffer = null; }
+
+  // One look at the clock and the page: mark the paragraph being read, then follow it if the rules say so.
+  function voiceTick() {
+    const root = readerRoot;
+    if (!root || !RA()) return;
+    let chip = voiceOffer ? 'here' : '';
+    if (voice && !voiceIsLoaded()) endVoice(root);
+    const mp = mediaEl();
+    if (voice && mp && voice.ready && !voice.held && adapter && adapter.voiceMark) {
+      if (!voice.spoken || !Object.is(voice.duration, mp.duration)) {
+        voice.duration = mp.duration;
+        voice.spoken = RA().raSpoken(voice.timeline, mp.duration);
+      }
+      const index = RA().raIndexAt(voice.spoken, mp.currentTime);
+      if (index >= 0) {
+        const at = { spine: voice.spine, block: voice.spoken[index].blockIndex, fraction: RA().raFraction(voice.spoken, index, mp.currentTime, mp.duration) };
+        adapter.voiceMark(at);
+        if (document.visibilityState !== 'hidden') { // a hidden page paints no turn: it catches up when it shows again
+          const where = adapter.voiceWhere(at);
+          const out = RA().raFollowStep(voice.follow, where, Date.now());
+          voice.follow = out.state;
+          if (where === 'visible') voice.jumpKey = null;
+          if (out.act === 'turn') adapter.voiceTurn();
+          else if (out.act === 'jump') {
+            // One jump per paragraph: a place the book cannot show must not re-park the pages four times a second.
+            const key = `${at.spine}:${at.block}`;
+            if (voice.jumpKey !== key) { voice.jumpKey = key; adapter.voiceJump(at); }
+          }
+          if (!chip && out.chip) chip = 'back';
+        } else if (!chip && !voice.follow.following) chip = 'back';
+      }
+    }
+    paintChip(root, chip);
+    paintListeningBar(root);
+  }
+  // The page is still coming to rest (or the sound is paused, so no clock ticks): look again shortly.
+  function voiceLook() {
+    if (voiceNudge || !readerRoot) return;
+    let tries = 0;
+    const again = () => {
+      voiceNudge = null;
+      if (!readerRoot) return;
+      voiceTick();
+      tries += 1;
+      if (voice && tries < 20 && adapter && adapter.atRest && !adapter.atRest()) voiceNudge = setTimeout(again, 100);
+    };
+    voiceNudge = setTimeout(again, 60);
+  }
+  function endVoice(root) {
+    voice = null;
+    if (adapter && adapter.voiceMark) adapter.voiceMark(null);
+    const bar = root.querySelector('#reader-nowplaying');
+    if (bar && !bar.hidden) {
+      bar.hidden = true;
+      if (sizeReaderSurface) sizeReaderSurface();
+      if (adapter && typeof adapter.refit === 'function') adapter.refit();
+    }
+  }
+  // Send the voice to a second of this chapter; the page goes with it at once.
+  function voiceSeek(sec) {
+    const player = readerPlayer();
+    if (sec == null || !voiceIsLoaded() || !voice.ready) return;
+    voice.held = false;
+    voice.follow = RA().raResume();
+    player.seek(sec);
+    voiceTick();
+    voiceLook();
+  }
+  function stepParagraph(root, delta) {
+    const mp = mediaEl();
+    if (!voiceIsLoaded() || !voice.ready || !voice.spoken || !mp) return;
+    const sec = delta < 0 ? RA().raPrevStart(voice.spoken, mp.currentTime) : (voice.held ? null : RA().raNextStart(voice.spoken, mp.currentTime));
+    if (sec == null) { if (delta > 0) advanceChapter(root, 1); return; }
+    voiceSeek(sec);
+  }
+  // What the EPUB adapter tells the voice. A page the reader moved (a swipe, a tap zone, a key, Contents, a link)
+  // suspends following; a tapped paragraph moves the voice; a long press offers to start there.
+  const voicePage = {
+    userMoved() {
+      dropOffer();
+      if (voice) voice.follow = RA().raUserMoved(voice.follow, Date.now());
+      voiceLook();
+    },
+    settled() { voiceLook(); },
+    tapped(spine, block) {
+      if (voiceOffer) { dropOffer(); voiceTick(); return; }
+      if (voiceIsLoaded() && voice.spine === spine) voiceSeek(RA().raStartOf(voice.timeline, block));
+    },
+    held(spine, block) {
+      if (!canListen || listenBusy || (voiceIsLoaded() && voice.spine === spine)) return; // there a tap already does it
+      voiceOffer = { spine, block };
+      voiceTick();
+    },
+  };
 
   // Poll a chapter's synthesis status until it is ready (true) or failed/timed
   // out (false). Synthesis of a long chapter can take a while, so the ceiling is
@@ -521,25 +673,46 @@ if (typeof module !== 'undefined' && module.exports) {
   // prefetch the next chapter. play() is attempted IMMEDIATELY (never gated on a
   // media event -- iOS may never fire one before a gesture) and OBSERVED: on an
   // autoplay block it falls back to the "Tap to start listening" button.
-  function startTtsPlayback(root, spineIndex, blockIndex) {
+  // The shared element's events, heard once per view and only for the voice this reader started (voiceTick checks).
+  let mediaHeard = null;
+  function listenToMedia(root, mp) {
+    if (!controller || mediaHeard === controller) return;
+    mediaHeard = controller;
+    const { signal } = controller;
+    for (const type of ['timeupdate', 'seeked', 'pause', 'ratechange', 'durationchange']) mp.addEventListener(type, voiceTick, { signal });
+    mp.addEventListener('play', () => { if (voiceIsLoaded()) voice.held = false; voiceTick(); }, { signal });
+    // The player puts an ended chapter back to 0: without this the page would run back to the chapter's first line.
+    mp.addEventListener('ended', () => { if (voiceIsLoaded() && mp.paused) { voice.held = true; paintListeningBar(root); } }, { signal });
+  }
+
+  function startTtsPlayback(root, spineIndex, blockIndex, follow) {
     return fetch(`/book/${encodeURIComponent(bookId)}/tts/${spineIndex}/blocks`)
       .then((r) => (r.ok ? r.json() : []))
       .then((blocks) => {
+        if (!bookId) return; // the reader was left while this loaded: nothing starts behind the reader's back
         // The nearest block whose index is <= our position (an ancestor-only
         // slot shares the next real block's startSec, so this always lands on
         // spoken audio at or before the reading point).
-        let startSec = 0;
-        for (const b of blocks) {
-          if (typeof b.blockIndex === 'number' && b.blockIndex <= blockIndex) startSec = b.startSec;
-          else break;
-        }
-        const mp = loadReaderAudio(root, ttsMediaId(spineIndex), `/book/${encodeURIComponent(bookId)}/tts/${spineIndex}`);
+        const timeline = RA().raTimeline(blocks);
+        const startSec = RA().raStartOf(timeline, blockIndex) || 0;
+        const id = ttsMediaId(spineIndex);
+        const mp = loadReaderAudio(root, id, `/book/${encodeURIComponent(bookId)}/tts/${spineIndex}`);
         if (!mp) { setStatus(root, 'Audio isn’t available right now.'); return; }
         currentTtsSpine = spineIndex;
-        updateNowPlayingChrome(root, spineIndex);
+        const mine = { id, spine: spineIndex, timeline, spoken: null, duration: NaN, ready: false, held: false, follow: follow || RA().raFollowState(), jumpKey: null };
+        voice = mine;
+        dropOffer();
+        listenToMedia(root, mp);
+        paintListeningBar(root);
         // Seek to the paragraph once metadata is available (best-effort; a tiny
-        // start-of-chapter blip if metadata lags the first samples).
-        const seek = () => { try { if (startSec > 0) mp.currentTime = startSec; } catch (_) { /* unsupported */ } };
+        // start-of-chapter blip if metadata lags the first samples). Only while this load is still the one playing.
+        const seek = () => {
+          if (voice !== mine || !voiceIsLoaded() || mine.ready) return;
+          try { if (startSec > 0) mp.currentTime = startSec; } catch (_) { /* unsupported */ }
+          mine.ready = true;
+          voiceTick();
+          voiceLook();
+        };
         if (mp.readyState >= 1) seek();
         mp.addEventListener('loadedmetadata', seek, { once: true });
         // Attempt play NOW and observe the block -> tap-to-play fallback.
@@ -556,7 +729,8 @@ if (typeof module !== 'undefined' && module.exports) {
 
   // The shared synthesize -> poll -> play flow for a given chapter/paragraph,
   // guarded against overlapping requests (a fast prev/next tap or a re-Listen).
-  function beginListen(root, spineIndex, blockIndex) {
+  // follow: the follow state to carry over (a chapter's natural end); a fresh start follows.
+  function beginListen(root, spineIndex, blockIndex, follow) {
     if (listenBusy) return Promise.resolve();
     listenBusy = true;
     setStatus(root, 'Preparing audio…');
@@ -565,7 +739,7 @@ if (typeof module !== 'undefined' && module.exports) {
       .then(() => pollTtsReady(bookId, spineIndex))
       .then((ok) => {
         if (!ok) { setStatus(root, 'Audio isn’t available for this chapter.'); return null; }
-        return startTtsPlayback(root, spineIndex, blockIndex);
+        return startTtsPlayback(root, spineIndex, blockIndex, follow);
       })
       .catch((err) => {
         console.error('Listen from here failed:', err);
@@ -588,12 +762,9 @@ if (typeof module !== 'undefined' && module.exports) {
     if (currentTtsSpine == null || listenBusy) return; // ignore taps while a chapter is preparing
     const next = clampSpineIndex(currentTtsSpine + delta, spineCount);
     if (next == null) return; // at the first/last chapter
-    // Follow the page ONLY once the new chapter actually starts playing
-    // (currentTtsSpine flips to `next` on success) -- otherwise a failed/blocked
-    // synth would leave the page on a chapter whose audio never loaded.
-    beginListen(root, next, 0).then(() => {
-      if (currentTtsSpine === next && adapter && typeof adapter.goToSpine === 'function') adapter.goToSpine(next);
-    });
+    // The page goes with the voice once the new chapter actually plays (voiceTick) - a failed synthesis leaves it where
+    // it is. At a chapter's natural end a reader who had paged away stays there; asking for a chapter brings the page.
+    beginListen(root, next, 0, voice && voice.held ? voice.follow : null);
   }
 
   // The book's table of contents, handed over by the format adapter; the Contents sheet
@@ -644,6 +815,7 @@ if (typeof module !== 'undefined' && module.exports) {
     await loadScriptOnce('/vendor/jszip/jszip.min.js');
     await loadScriptOnce('/vendor/epubjs/epub.min.js');
     await loadScriptOnce('/js/page-turn.js');
+    await loadScriptOnce('/js/read-along.js');
     if (signal.aborted) return null;
     setStatus(root, 'Opening book…');
 
@@ -724,9 +896,9 @@ if (typeof module !== 'undefined' && module.exports) {
       return v;
     };
     const EPUB_THEMES = {
-      paper: { fg: readerToken('--reader-paper-fg'), bg: readerToken('--reader-paper-bg') },
-      sepia: { fg: readerToken('--reader-sepia-fg'), bg: readerToken('--reader-sepia-bg') },
-      night: { fg: readerToken('--reader-night-fg'), bg: readerToken('--reader-night-bg') },
+      paper: { fg: readerToken('--reader-paper-fg'), bg: readerToken('--reader-paper-bg'), spoken: readerToken('--reader-paper-spoken') },
+      sepia: { fg: readerToken('--reader-sepia-fg'), bg: readerToken('--reader-sepia-bg'), spoken: readerToken('--reader-sepia-spoken') },
+      night: { fg: readerToken('--reader-night-fg'), bg: readerToken('--reader-night-bg'), spoken: readerToken('--reader-night-spoken') },
     };
     function applyEpubTheme(rendition, name) {
       const t = EPUB_THEMES[normalizeReaderTheme(name)];
@@ -736,6 +908,78 @@ if (typeof module !== 'undefined' && module.exports) {
     function applyPrefs(rendition) {
       applyEpubTheme(rendition, readPref(THEME_KEY, 'paper'));
       rendition.themes.fontSize(`${clampReaderFontSize(readPref(FONT_KEY, '100'))}%`);
+    }
+
+    // ---- v1.417.0 read-along: the paragraph being read, in every page view that shows its chapter.
+    let engine = null;
+    let spokenAt = null; // { spine, block } or null
+    const blocksOf = new WeakMap(); // chapter document -> its blocks (READER_BLOCK_SELECTOR, the server's count)
+    function chapterBlocks(cdoc) {
+      let list = blocksOf.get(cdoc);
+      if (!list) { list = Array.from(cdoc.querySelectorAll(READER_BLOCK_SELECTOR)); blocksOf.set(cdoc, list); }
+      return list;
+    }
+    // A block past this DOM's count lands on the chapter's last one (displayAnchor's rule, gate r1 W5 of v1.379).
+    function blockNode(cdoc, index) {
+      const list = chapterBlocks(cdoc);
+      return list.length ? list[Math.min(index, list.length - 1)] : null;
+    }
+    // Paint only: a background and a spread shadow take no room, so marking a paragraph never moves a line (the pages
+    // are cut from this layout). One style element per chapter, its text rewritten on a theme change.
+    function spokenStyle(cdoc) {
+      let el = cdoc.getElementById('ft-read-along');
+      if (!el) {
+        el = cdoc.createElement('style');
+        el.id = 'ft-read-along';
+        (cdoc.head || cdoc.documentElement).appendChild(el);
+      }
+      const c = EPUB_THEMES[normalizeReaderTheme(readPref(THEME_KEY, 'paper'))].spoken;
+      const css = `[data-ft-spoken]{background-color:${c} !important;box-shadow:0 0 0 7px ${c} !important;border-radius:3px !important;-webkit-box-decoration-break:clone;box-decoration-break:clone}`;
+      if (el.textContent !== css) el.textContent = css;
+    }
+    function markSpoken(contents) {
+      const cdoc = contents && contents.document;
+      if (!cdoc) return;
+      const node = spokenAt && contents.sectionIndex === spokenAt.spine ? blockNode(cdoc, spokenAt.block) : null;
+      for (const old of cdoc.querySelectorAll('[data-ft-spoken]')) if (old !== node) old.removeAttribute('data-ft-spoken');
+      if (node && !node.hasAttribute('data-ft-spoken')) { spokenStyle(cdoc); node.setAttribute('data-ft-spoken', ''); }
+    }
+    function eachContents(fn) {
+      if (!engine) return;
+      for (const v of engine.viewers()) { if (v.rendition) for (const c of v.rendition.getContents()) fn(c, v); }
+    }
+    // The character the voice is about to say: `fraction` of the way through the block's text. A paragraph that runs
+    // over the page's foot is followed across it.
+    function voiceRange(cdoc, node, fraction) {
+      const walker = cdoc.createTreeWalker(node, 4 /* NodeFilter.SHOW_TEXT */);
+      const texts = [];
+      let total = 0;
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) { texts.push(n); total += n.data.length; }
+      let left = Math.min(total - 1, Math.floor(total * (fraction || 0)));
+      for (const n of texts) {
+        if (left >= n.data.length) { left -= n.data.length; continue; }
+        const skip = n.data.slice(left).search(/\S/);
+        if (skip < 0) { left = 0; continue; }
+        const range = cdoc.createRange();
+        range.setStart(n, left + skip);
+        range.setEnd(n, left + skip + 1);
+        return range;
+      }
+      return null;
+    }
+    // Is that character on the page this viewer shows? A page is one container-wide column of the chapter's frame.
+    function voiceOnPage(viewer, at) {
+      const contents = viewer.rendition && viewer.rendition.getContents()[0];
+      const cdoc = contents && contents.document;
+      if (!cdoc || contents.sectionIndex !== at.spine) return false;
+      const frame = cdoc.defaultView && cdoc.defaultView.frameElement;
+      const box = frame && frame.closest('.epub-container');
+      const node = blockNode(cdoc, at.block);
+      if (!box || !box.clientWidth || !node) return false;
+      const range = voiceRange(cdoc, node, at.fraction);
+      const rect = (range && range.getClientRects()[0]) || node.getClientRects()[0];
+      if (!rect) return false;
+      return Math.floor((rect.left + 1) / box.clientWidth) === Math.round(box.scrollLeft / box.clientWidth);
     }
 
     // Locations power the percent readout. Generating them walks the whole
@@ -766,7 +1010,6 @@ if (typeof module !== 'undefined' && module.exports) {
       });
     }).catch(() => {});
 
-    let engine = null;
     let placeCfi = null;   // the start CFI of the page the reader is on (re-anchors a font change or relayout)
     let placeSpine = null; // and its chapter (the fallback if that CFI is ever refused: never the book's start)
 
@@ -780,6 +1023,48 @@ if (typeof module !== 'undefined' && module.exports) {
       updateProgressBar(root, out.percent);
       queueProgressPing(out.locator, out.percent);
       if (engine) engine.refreshStacks();
+    }
+
+    // v1.417.0 (R4): a tap on a paragraph sends the voice there, a long press offers to start there. Heard on pointer
+    // events, not click: iOS sends no click for a tap on plain text. A link, a control, a drag, a page in flight and a
+    // tap that only drops a selection are not a paragraph tap.
+    const PRESS_MS = 450;
+    const PRESS_SLOP = 10;
+    function hearParagraphs(contents, cdoc) {
+      let press = null;
+      let touched = false;
+      const blockAt = (node) => { const i = blockIndexForNode(cdoc, node); return Number.isInteger(i) ? i : null; };
+      const selecting = () => { const sel = cdoc.getSelection && cdoc.getSelection(); return Boolean(sel && !sel.isCollapsed); };
+      const drop = () => { if (press) clearTimeout(press.timer); press = null; };
+      const hold = (node) => { const block = blockAt(node); if (block !== null) voicePage.held(contents.sectionIndex, block); };
+      cdoc.addEventListener('pointerdown', (e) => {
+        drop();
+        touched = e.pointerType === 'touch';
+        if (e.isPrimary === false || e.button > 0 || engine.turning()) return;
+        const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+        if (path.some((n) => n && n.nodeType === 1 && (n.hasAttribute('href') || n.hasAttribute('xlink:href')
+          || /^(summary|button|input|select|textarea|label|audio|video)$/i.test(n.localName)))) return;
+        const mine = { x: e.screenX, y: e.screenY, target: e.target, selected: selecting(), timer: 0 };
+        mine.timer = setTimeout(() => { if (press === mine) { press = null; hold(mine.target); } }, PRESS_MS);
+        press = mine;
+      }, { passive: true, signal });
+      cdoc.addEventListener('pointermove', (e) => {
+        if (press && Math.hypot(e.screenX - press.x, e.screenY - press.y) > PRESS_SLOP) drop();
+      }, { passive: true, signal });
+      cdoc.addEventListener('pointercancel', drop, { passive: true, signal });
+      cdoc.addEventListener('pointerup', () => {
+        const p = press;
+        drop();
+        if (!p || p.selected || selecting()) return;
+        const block = blockAt(p.target);
+        if (block !== null) voicePage.tapped(contents.sectionIndex, block);
+      }, { passive: true, signal });
+      // iOS turns a long press into a selection and may take the pointer away first: the selection says the same thing.
+      cdoc.addEventListener('selectionchange', () => {
+        if (!touched || !selecting()) return;
+        drop();
+        hold(cdoc.getSelection().anchorNode);
+      }, { signal });
     }
 
     // One page viewer: an epub.js rendition parked on one page. show(gen, idx, anchor) walks it there - a jump
@@ -816,7 +1101,7 @@ if (typeof module !== 'undefined' && module.exports) {
           if (!linkTap) return ownDisplay(target);
           linkTap = false;
           const to = resolveBookLink(target, spineHrefs());
-          if (to) engine.jump(to);
+          if (to) { voicePage.userMoved(); engine.jump(to); }
           return Promise.resolve();
         };
         viewer.markLinkTap = () => { linkTap = true; setTimeout(() => { linkTap = false; }, 0); };
@@ -828,6 +1113,8 @@ if (typeof module !== 'undefined' && module.exports) {
           const frame = cdoc && cdoc.defaultView && cdoc.defaultView.frameElement;
           if (!frame || !engine) return;
           engine.attachDocument(cdoc, frame);
+          hearParagraphs(contents, cdoc);
+          markSpoken(contents);
           cdoc.addEventListener('click', (event) => {
             // The navigation backstop (P9, gate r3): a link in a chapter never navigates the frame itself, however
             // its target got there (animated, inside a shadow root, written by epub.js as a book file's blob: URL
@@ -874,7 +1161,10 @@ if (typeof module !== 'undefined' && module.exports) {
           // chapter's LAST block, never its start - the first place saved after display() stores
           // the page shown, and the chapter start would move a real bookmark back a whole chapter.
           const node = blocks.length ? blocks[Math.min(a.feedBlock, blocks.length - 1)] : null;
-          if (node && typeof contents.cfiFromNode === 'function') await r.display(contents.cfiFromNode(node));
+          // v1.417.0: a jump to the VOICE names the character being read (a paragraph can run over several pages).
+          const range = node && a.fraction != null ? voiceRange(contents.document, node, a.fraction) : null;
+          if (range && typeof contents.cfiFromRange === 'function') await r.display(contents.cfiFromRange(range));
+          else if (node && typeof contents.cfiFromNode === 'function') await r.display(contents.cfiFromNode(node));
           return;
         }
         try {
@@ -935,7 +1225,8 @@ if (typeof module !== 'undefined' && module.exports) {
       shadeTheme: () => normalizeReaderTheme(readPref(THEME_KEY, 'paper')),
       reducedMotion: readerReducedMotion,
       fraction: () => lastPercent / 100,
-      onPlace: (viewer) => {
+      onPlace: (viewer, by) => {
+        if (by === 'user') voicePage.userMoved(); else voicePage.settled();
         if (!viewer || !viewer.rendition) return;
         report(viewer, viewer.rendition.currentLocation());
         if (!signal.aborted) setStatus(root, ''); // the first page has painted
@@ -969,7 +1260,11 @@ if (typeof module !== 'undefined' && module.exports) {
     // it is - never a jump epub.js would refuse (gate r1 qa: that fell back to the book's start and saved it).
     renderToc(root, toc, (entry) => {
       const to = resolveBookLink(entry.href, spineHrefs());
-      if (to) engine.jump(to);
+      if (to) { voicePage.userMoved(); engine.jump(to); }
+    });
+    tocSpines = toc.map((entry) => {
+      const to = resolveBookLink(entry.href, spineHrefs());
+      return { spine: to ? to.spine : null, label: entry.label };
     });
 
     const here = () => ({ target: placeCfi || undefined, spine: placeSpine });
@@ -977,17 +1272,32 @@ if (typeof module !== 'undefined' && module.exports) {
     return {
       next: () => engine.next(),
       prev: () => engine.prev(),
-      // v1.39.0: jump the visible page to a spine index (epub.js display()
-      // accepts a numeric spine position) -- used to follow prev/next chapter
-      // narration.
-      goToSpine: (idx) => engine.jump({ target: idx, spine: idx }),
+      // v1.417.0 read-along (voiceTick): mark the paragraph being read, say where the voice is (raFollowStep's
+      // words), and move the page to it - one turn ahead is the ordinary page turn, anywhere else a jump.
+      atRest: () => engine.idle(),
+      voiceMark: (at) => {
+        const same = at === spokenAt || (at && spokenAt && at.spine === spokenAt.spine && at.block === spokenAt.block);
+        if (same) return;
+        spokenAt = at ? { spine: at.spine, block: at.block } : null;
+        eachContents(markSpoken);
+      },
+      voiceWhere: (at) => {
+        if (!engine.idle()) return 'unknown';
+        if (engine.visibleViewers().some((v) => voiceOnPage(v, at))) return 'visible';
+        return engine.aheadViewers().some((v) => voiceOnPage(v, at)) ? 'next' : 'far';
+      },
+      voiceTurn: () => engine.follow(),
+      voiceJump: (at) => engine.jump({ feedBlock: at.block, fraction: at.fraction, spine: at.spine }),
       // A new size re-paginates every view: the pool re-parks from the page the reader is on.
       setFontSize: (pct) => {
         for (const v of engine.viewers()) { if (v.rendition) v.rendition.themes.fontSize(`${pct}%`); }
         engine.jump(here());
       },
       // v1.60.1: override(), never select() - see the theme block above. A theme repaints, never re-paginates.
-      setTheme: (name) => { for (const v of engine.viewers()) { if (v.rendition) applyEpubTheme(v.rendition, name); } },
+      setTheme: (name) => {
+        for (const v of engine.viewers()) { if (v.rendition) applyEpubTheme(v.rendition, name); }
+        eachContents((c) => { if (c.document && c.document.getElementById('ft-read-along')) spokenStyle(c.document); });
+      },
       // v1.37.2: called (debounced) on window resize -- a new pane size rebuilds the page viewers at the new
       // page size (and one or two pages, P3) and re-parks them on the reader's page.
       refit: () => {
@@ -1296,6 +1606,7 @@ if (typeof module !== 'undefined' && module.exports) {
   function init(root) {
     controller = new AbortController();
     const { signal } = controller;
+    readerRoot = root;
     const pane = root.querySelector('#reader-pane');
     const content = root.querySelector('#reader-content');
     if (!pane || !content) return;
@@ -1471,7 +1782,7 @@ if (typeof module !== 'undefined' && module.exports) {
     let ttsEngineReady = false;
     let listenBookIsEpub = false;
     const maybeShowListen = () => {
-      if (listenBtn && ttsEngineReady && listenBookIsEpub) listenBtn.hidden = false;
+      if (listenBtn && ttsEngineReady && listenBookIsEpub) { listenBtn.hidden = false; canListen = true; }
     };
     if (listenBtn) {
       fetch('/api/books/tts/config')
@@ -1561,30 +1872,85 @@ if (typeof module !== 'undefined' && module.exports) {
       window.shareMediaFile({ url: `/book/${encodeURIComponent(bookId)}/file?download=1`, title: bookShareTitle, filename: bookShareTitle });
     }
 
+    // v1.417.0 (R11): the same permission as Settings' cache clear (the server is the gate; this only hides the row).
+    let mayModifyLibrary = false;
+    Promise.resolve(typeof fetchCurrentUser === 'function' ? fetchCurrentUser() : null).then((me) => {
+      mayModifyLibrary = Boolean(me && me.user && (me.user.role === 'admin' || me.user.canModifyLibrary === true));
+    }).catch(() => { /* signed out: no row */ });
+    async function rerecordNarration() {
+      const id = bookId;
+      const player = readerPlayer();
+      const mine = () => Boolean(player && typeof player.currentId === 'string' && player.currentId.startsWith(`booktts:${id}:`));
+      const yes = await ui.confirm({ title: 'Re-record this book\u2019s narration in the current voice?', danger: true, confirmLabel: 'Re-record',
+        body: `The recorded chapters are deleted and made again as you listen.${mine() ? ' Listening stops now.' : ''}`, signal, doc });
+      if (!yes || signal.aborted) return;
+      if (mine()) { player.close(); endVoice(root); currentTtsSpine = null; } // stop first: nothing plays a deleted chapter
+      let out = null;
+      try {
+        const res = await fetch(`/api/books/${encodeURIComponent(id)}/narration`, { method: 'DELETE' });
+        out = res.ok ? await res.json() : null;
+      } catch (err) { console.error('Re-record narration failed:', err); }
+      if (signal.aborted) return;
+      if (!out) ui.toast('Could not clear the narration', { kind: 'error', doc });
+      // A chapter served in the last ten minutes is never deleted under a listener: it is made again after that.
+      else ui.toast(out.kept ? 'Narration cleared. A chapter heard just now follows in 10 minutes' : 'Narration cleared', { kind: 'success', doc });
+    }
+
     if (moreBtn) {
       moreBtn.addEventListener('click', () => {
         if (!ui || anySheetOpen()) return;
         trackSheet(ui.menu({
           label: 'More actions',
           anchor: moreBtn,
-          items: readerMoreMenuItems({ finished: bookFinished, format: bookFormat, pdfLayout: readPref(READER_PDF_LAYOUT_KEY, 'pages') }),
+          items: readerMoreMenuItems({ finished: bookFinished, format: bookFormat, pdfLayout: readPref(READER_PDF_LAYOUT_KEY, 'pages'), canRerecord: canListen && mayModifyLibrary }),
           onSelect: (value) => {
             if (signal.aborted) return;
             if (value === 'finished') toggleFinished();
             else if (value === 'save') saveBook();
             else if (value === 'share') shareBook();
             else if (value === 'pdf-layout') switchPdfLayout();
+            else if (value === 'rerecord') rerecordNarration();
           },
           doc,
         }));
       }, { signal });
     }
 
-    // v1.39.0: the now-playing bar's prev/next CHAPTER buttons.
-    const npPrev = root.querySelector('#reader-np-prev');
-    const npNext = root.querySelector('#reader-np-next');
-    if (npPrev) npPrev.addEventListener('click', () => advanceChapter(root, -1), { signal });
-    if (npNext) npNext.addEventListener('click', () => advanceChapter(root, 1), { signal });
+    // v1.417.0: the listening bar (R5). Chapter prev/next stay on the lock screen (loadReaderAudio's setTrackNav).
+    const onBar = (sel, fn) => { const b = root.querySelector(sel); if (b) b.addEventListener('click', () => fn(b), { signal }); };
+    onBar('#reader-np-prev', () => stepParagraph(root, -1));
+    onBar('#reader-np-next', () => stepParagraph(root, 1));
+    onBar('#reader-np-play', () => {
+      const mp = mediaEl();
+      if (!voiceIsLoaded() || !mp) return;
+      if (mp.ended) { advanceChapter(root, 1); return; } // the sleep timer stopped it at the chapter's end
+      if (mp.paused) readerPlayer().play(); else readerPlayer().pause();
+    });
+    const openBarMenu = (label, anchor, items, onSelect) => {
+      if (!ui || anySheetOpen()) return;
+      trackSheet(ui.menu({ title: label, label, anchor, items, onSelect: (value) => {
+        if (!signal.aborted) { onSelect(value); paintListeningBar(root); }
+      }, doc }));
+    };
+    onBar('#reader-np-speed', (b) => {
+      const player = readerPlayer();
+      if (!voiceIsLoaded()) return;
+      const now = player.getRate();
+      openBarMenu('Speed', b, RA().RA_RATES.map((rate) => ({ value: rate, label: RA().raRateLabel(rate), checked: rate === now })), (rate) => player.setRate(rate));
+    });
+    onBar('#reader-np-sleep', (b) => {
+      const player = readerPlayer();
+      if (!voiceIsLoaded()) return;
+      const now = String(player.getSleepTimer());
+      openBarMenu('Sleep timer', b, RA().RA_SLEEP_CHOICES.map((c) => ({ value: c.value, label: c.label, checked: c.value === now })), (value) => player.setSleepTimer(value));
+    });
+    onBar('#reader-voice', () => {
+      const offer = voiceOffer;
+      dropOffer();
+      if (offer) { voiceTick(); beginListen(root, offer.spine, offer.block); return; }
+      if (voice) voice.follow = RA().raResume();
+      voiceTick();
+    });
 
     // Tap zones + keys.
     const tapPrev = root.querySelector('#reader-tap-prev');
@@ -1625,6 +1991,7 @@ if (typeof module !== 'undefined' && module.exports) {
     // survives the page going away (the background-lifecycle lesson).
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') sendProgress(true);
+      else voiceLook(); // the page catches up with a voice that read on behind a locked screen
     }, { signal });
     window.addEventListener('pagehide', () => sendProgress(true), { signal });
 
@@ -1725,6 +2092,12 @@ if (typeof module !== 'undefined' && module.exports) {
     spineCount = null;
     currentTtsSpine = null;
     listenBusy = false;
+    voice = null;
+    voiceOffer = null;
+    tocSpines = [];
+    canListen = false;
+    readerRoot = null;
+    if (voiceNudge) { clearTimeout(voiceNudge); voiceNudge = null; }
     const player = window.FileTube && window.FileTube.player;
     if (player && typeof player.setTrackNav === 'function') player.setTrackNav(null);
     // v1.44.3: leaving the reader — restore the shell header (see init()).

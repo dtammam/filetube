@@ -7043,7 +7043,7 @@ if (typeof module !== 'undefined' && module.exports) {
     // entire autoplay-advance path must short-circuit BEFORE doing any of
     // its own settings/videos fetches. Mirrors `resolveEndedAction`'s
     // `loop: true` -> `'repeat'` precedence exactly.
-    if (isLoopEnabled()) return;
+    if (loopApplies()) return;
     var endedId = currentId;
     if (!endedId) return;
     // v1.44 music: a music track advances through the CLIENT queue via the
@@ -7329,6 +7329,13 @@ if (typeof module !== 'undefined' && module.exports) {
   function runEndedCompletionCascade(el, opts) {
     if (nativeActive()) return; // v1.397.0: native ends items and advances the queue itself (the proxy never fires 'ended')
     var backgrounded = !!(opts && opts.backgrounded);
+    // v1.417.0: "End of chapter" stops here - nothing replays, resets or advances.
+    if (sleepTimer && sleepTimer.choice === 'end' && sleepTimer.scope === sleepScope()) {
+      clearSleepTimer();
+      clearProgressInterval();
+      setPlaybackState('paused');
+      return;
+    }
     // v1.41.12: an armed CHAPTER loop outranks everything below -- including
     // the whole-item loop toggle and autoplay-next (looping one album track
     // must never reset progress to 0, replay the whole item, or advance).
@@ -7363,7 +7370,7 @@ if (typeof module !== 'undefined' && module.exports) {
     if (!liveMode && el) el.currentTime = 0;
     setPlaybackState('none');
     // FR-7 (TF, v1.22.0, AC49): loop takes precedence over autoplay-advance.
-    if (isLoopEnabled()) {
+    if (loopApplies()) {
       if (liveMode) {
         startLiveStream(0, true);
       } else if (el) {
@@ -7819,6 +7826,59 @@ if (typeof module !== 'undefined' && module.exports) {
   // 'ended' listener below), so it owns the read/write too.
   function isLoopEnabled() {
     try { return localStorage.getItem(LOOP_STORAGE_KEY) === '1'; } catch (_) { return false; }
+  }
+
+  // v1.417.0: Loop belongs to the item's own controls. The reader's listening bar has none, so a Loop left on by a song
+  // must not hold a book on one chapter (its descriptor says `ignoreLoop`).
+  function loopApplies() { return isLoopEnabled() && !(currentData && currentData.ignoreLoop === true); }
+
+  // ---- sleep timer (v1.417.0, the listening bar) ------------------------------
+  // It lives here, not in the reader: narration goes on in the mini player after the reader is left, and the timer must
+  // still stop it. choice: 'off' | 'end' (stop when this item ends) | minutes. It belongs to the book that set it (the
+  // descriptor's readerHref): the next chapter keeps it, any other media or a close drops it.
+  var SLEEP_FADE_MS = 3000;
+  var sleepTimer = null; // { choice, at (ms, or null for 'end'), scope, timeout }
+  var sleepFade = null;  // { from, last, startedAt, interval }
+  function sleepScope() { return (currentData && currentData.readerHref) || null; }
+  function clearSleepTimer() {
+    if (sleepTimer && sleepTimer.timeout) clearTimeout(sleepTimer.timeout);
+    sleepTimer = null;
+  }
+  // The volume goes back to where the fade found it, unless it was moved by hand meanwhile.
+  function endSleepFade() {
+    if (!sleepFade) return;
+    var f = sleepFade;
+    clearInterval(f.interval);
+    if (mediaPlayer && Math.abs(mediaPlayer.volume - f.last) < 0.02) mediaPlayer.volume = f.from;
+    sleepFade = null;
+  }
+  function setSleepTimer(choice) {
+    clearSleepTimer();
+    endSleepFade();
+    if (!currentId || !sleepScope()) return false;
+    if (choice === 'end') { sleepTimer = { choice: 'end', at: null, scope: sleepScope(), timeout: null }; return true; }
+    var minutes = Number(choice);
+    if (!(minutes > 0)) return false;
+    sleepTimer = { choice: minutes, at: Date.now() + minutes * 60000, scope: sleepScope(), timeout: setTimeout(checkSleepTimer, minutes * 60000) };
+    return true;
+  }
+  // Heard from the timeout AND from every timeupdate: a locked phone may hold a page's timers back while its sound plays.
+  function checkSleepTimer() {
+    if (!sleepTimer || sleepTimer.at === null || Date.now() < sleepTimer.at) return;
+    clearSleepTimer();
+    var el = activeMediaElement();
+    if (!el || el.paused) return;
+    if (!volumeSettable || el !== mediaPlayer) { pauseActiveMedia(); return; } // iOS: a page cannot set the volume
+    sleepFade = { from: mediaPlayer.volume, last: mediaPlayer.volume, startedAt: Date.now(), interval: setInterval(stepSleepFade, 100) };
+  }
+  function stepSleepFade() {
+    if (!sleepFade) return;
+    var k = (Date.now() - sleepFade.startedAt) / SLEEP_FADE_MS;
+    var byHand = Math.abs(mediaPlayer.volume - sleepFade.last) >= 0.02;
+    if (mediaPlayer.paused) { endSleepFade(); return; }
+    if (k >= 1 || byHand) { pauseActiveMedia(); endSleepFade(); return; }
+    mediaPlayer.volume = Math.max(0, sleepFade.from * (1 - k));
+    sleepFade.last = mediaPlayer.volume;
   }
 
   function setLoop(on) {
@@ -8471,6 +8531,7 @@ if (typeof module !== 'undefined' && module.exports) {
       if (holdLocked && holdRatePickDecision({ locked: true, defaultAtEngage: holdDefaultAtEngage, defaultNow: mediaPlayer.defaultPlaybackRate, rateNow: mediaPlayer.playbackRate }) === 'drop') dropHold();
     });
     mediaPlayer.addEventListener('timeupdate', function () { updatePositionState(false); });
+    mediaPlayer.addEventListener('timeupdate', checkSleepTimer); // v1.417.0
     // v1.121 (Dean, lock-blip tuning): position pre-sync -- throttled off
     // timeupdate (>=10s between syncs; timeupdate only fires while playing, so
     // a paused player never syncs), plus an immediate re-sync on a REAL user
@@ -8567,6 +8628,7 @@ if (typeof module !== 'undefined' && module.exports) {
     mediaPlayer.addEventListener('durationchange', function () { if (!isScrubbing) updateSeekVisual(); buildSeekChapters(); });
     mediaPlayer.addEventListener('seeked', function () { if (!isScrubbing) updateSeekVisual(); });
     mediaPlayer.addEventListener('volumechange', function () {
+      if (sleepFade) return; // v1.417.0: a fade to sleep is not the reader's volume - never shown, never stored
       updateVolumeUI();
       if (volumeSettable) persistVolume(mediaPlayer.volume, mediaPlayer.muted);
     });
@@ -10261,6 +10323,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function teardownMediaState(opts) {
     var preserveImmersive = !!(opts && opts.preserveImmersive);
+    endSleepFade(); // v1.417.0: the next item starts at the volume the fade found
     coverDrop('teardown'); // v1.406.0 A2: a cover never outlives its item
     saveOutgoingPosition(); // v1.339 R1 (T-C3): FIRST - before liveOffset/bgAudioState reset and the pause+empty below
     loadGeneration++; // invalidate any in-flight poll/resume-check tied to the previous media
@@ -11164,6 +11227,7 @@ if (typeof module !== 'undefined' && module.exports) {
     // Marked 'paused' like the pause save it replaces: a closed player is not playing.
     saveOutgoingPosition({ presenceState: 'paused' });
     nativeAudioRelease(); // v1.397.0: closing the player ends native playback (audio.stop) and hands the element back
+    clearSleepTimer(); endSleepFade(); // v1.417.0
     coverDrop('close'); // v1.406.0 A2
     placeFloor = null; // v1.382.0: the floor ends with the player (after its last save, which it still guarded)
     // v1.138 gate S1 (both seats, defensive - no reachable trigger was
@@ -11433,6 +11497,7 @@ if (typeof module !== 'undefined' && module.exports) {
     placeFloor = nextPlaceFloor(placeFloor, placeFloorSaveId(id, data), data);
     currentId = id;
     currentData = data || {};
+    if (sleepTimer && sleepTimer.scope !== sleepScope()) clearSleepTimer(); // v1.417.0: another book, or no book
     // v1.44.2: `dock:true` mounts straight into the corner mini-player (the
     // /music play->dock flow); otherwise FULL into the given #player-slot.
     // v1.138: while staged fullscreen is live the mount target is the STAGE
@@ -11471,6 +11536,11 @@ if (typeof module !== 'undefined' && module.exports) {
     gestureTimings: function () { return { holdMs: HOLD_MS, moveTol: MOVE_TOL, doubleTapMs: DOUBLE_TAP_MS }; }, // v1.382.0: + the watch page's double-tap window (the Feed's double-tap like)
     next: function () { manualTrackStep('next'); },
     prev: function () { manualTrackStep('prev'); },
+    // v1.417.0 the listening bar: the speed through the ONE place a rate is applied (label, default, stored), and the sleep timer
+    setRate: function (rate) { if (typeof rate === 'number' && rate >= 0.25 && rate <= 4) applyPlaybackRate(rate); },
+    getRate: function () { return (mediaPlayer && mediaPlayer.defaultPlaybackRate) || 1; },
+    setSleepTimer: setSleepTimer,
+    getSleepTimer: function () { return sleepTimer ? sleepTimer.choice : 'off'; },
     seek: function (sec) { if (typeof sec === 'number' && isFinite(sec) && sec >= 0) seekActiveMedia(sec, false); },
     // v1.353: a phone sets this PC's player volume. The SAME rule as the volume slider's input and the
     // ArrowUp/Down step (raising off 0 un-mutes); the slider fill, the mute icon and the stored

@@ -75,18 +75,6 @@
         "added": "2026-09-27"
       },
       {
-        "key": "public/css/style.css|#reader-np-next .reader-np-ico::before|border-width",
-        "count": 1,
-        "reason": "raw value, no era-invariant token of the same value (true-up 2026-09-30): kept",
-        "added": "2026-09-27"
-      },
-      {
-        "key": "public/css/style.css|#reader-np-prev .reader-np-ico::before|border-width",
-        "count": 1,
-        "reason": "raw value, no era-invariant token of the same value (true-up 2026-09-30): kept",
-        "added": "2026-09-27"
-      },
-      {
         "key": "public/css/style.css|#track-next-btn .track-nav-ico::before|border-width",
         "count": 1,
         "reason": "raw value, no era-invariant token of the same value (true-up 2026-09-30): kept",
@@ -10599,30 +10587,6 @@
         "added": "2026-09-27"
       },
       {
-        "key": "public/css/style.css|.reader-nowplaying .player-controls|height",
-        "count": 1,
-        "reason": "player overlay rewrite (post black-screen fix)",
-        "added": "2026-09-27"
-      },
-      {
-        "key": "public/css/style.css|.reader-nowplaying|border-top",
-        "count": 1,
-        "reason": "raw value, no era-invariant token of the same value (true-up 2026-09-30): kept",
-        "added": "2026-09-27"
-      },
-      {
-        "key": "public/css/style.css|.reader-np-ico|height",
-        "count": 1,
-        "reason": "raw value, no era-invariant token of the same value (true-up 2026-09-30): kept",
-        "added": "2026-09-27"
-      },
-      {
-        "key": "public/css/style.css|.reader-np-ico|width",
-        "count": 1,
-        "reason": "raw value, no era-invariant token of the same value (true-up 2026-09-30): kept",
-        "added": "2026-09-27"
-      },
-      {
         "key": "public/css/style.css|.related-title|max-height",
         "count": 1,
         "reason": "raw value, no era-invariant token of the same value (true-up 2026-09-30): kept",
@@ -13913,18 +13877,6 @@
         "added": "2026-09-28"
       },
       {
-        "key": "public/css/style.css|.reader-nowplaying|box-shadow",
-        "count": 1,
-        "reason": "legacy token, no role equal in all 8 era x mode combinations (true-up 2026-09-30): kept",
-        "added": "2026-09-28"
-      },
-      {
-        "key": "public/css/style.css|.reader-np-chapter|font-size",
-        "count": 1,
-        "reason": "legacy token, no role equal in all 8 era x mode combinations (true-up 2026-09-30): kept",
-        "added": "2026-09-28"
-      },
-      {
         "key": "public/css/style.css|.related-header|font-size",
         "count": 1,
         "reason": "legacy token, no role equal in all 8 era x mode combinations (true-up 2026-09-30): kept",
@@ -15157,12 +15109,6 @@
         "added": "2026-09-27"
       },
       {
-        "key": ".reader-np-btn",
-        "count": 2,
-        "reason": "player overlay rewrite (post black-screen fix)",
-        "added": "2026-09-27"
-      },
-      {
         "key": ".reader-tap-nav",
         "count": 1,
         "reason": "read.html (D10.4 carve-out): the reader tap zones, no primitive fits (a full-height page-turn region)",
@@ -15590,7 +15536,7 @@
       },
       {
         "key": "public/read.html|<button>|pc-btn",
-        "count": 11,
+        "count": 9,
         "reason": "player overlay rewrite (post black-screen fix)",
         "added": "2026-09-27"
       },
@@ -16009,12 +15955,6 @@
         "added": "2026-09-27"
       },
       {
-        "key": "public/css/style.css|.reader-nowplaying #media-player, .reader-nowplaying #audio-bg-art, .reader-nowplaying .art-play-glyph, .reader-nowplaying #audio-visualizer, .reader-nowplaying #skip-controls, .reader-nowplaying #speed-badge, .reader-nowplaying #fs-btn, .reader-nowplaying #pip-btn, .reader-nowplaying #cc-btn, .reader-nowplaying #mute-btn, .reader-nowplaying #vol-bar|display",
-        "count": 1,
-        "reason": "player overlay rewrite (post black-screen fix)",
-        "added": "2026-09-27"
-      },
-      {
         "key": "public/css/style.css|.seek-preview-img[hidden], .seek-preview-chapter[hidden]|display",
         "count": 1,
         "reason": "player overlay rewrite (post black-screen fix)",
@@ -16094,7 +16034,7 @@
     "token-exempt": [
       {
         "key": "public/css/style.css|token-exempt",
-        "count": 197,
+        "count": 194,
         "reason": "counted token-exempt annotations (gate r1, adversary 6): each exempts a raw value from no-raw-values; shrink-only, a new one grows this file",
         "added": "2026-09-28"
       },

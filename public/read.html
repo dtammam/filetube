@@ -203,6 +203,7 @@
             <div id="reader-pane" class="ui-selectable"></div>
             <button class="reader-tap-nav reader-tap-prev" id="reader-tap-prev" aria-label="Previous page"></button>
             <button class="reader-tap-nav reader-tap-next" id="reader-tap-next" aria-label="Next page"></button>
+            <div class="reader-voice" id="reader-voice" hidden></div>
             <div class="reader-status" id="reader-status" role="status">Opening book&hellip;</div>
           </div>
           <div class="reader-bottombar">
@@ -211,26 +212,28 @@
           </div>
         </div>
 
-        <!-- v1.39.0 TTS "Listen from Here": the in-reader NOW-PLAYING BAR. It
-             lives INSIDE #view-root (the watch.js #player-slot pattern) so it
-             arrives with the SPA #view-root swap AND read.js's root.querySelector
-             finds it. The shared player mounts FULL into #player-slot here (NOT
-             docked), so its control bar (play/pause + scrub + time) renders as
-             the transport; reader-owned prev/next CHAPTER buttons flank it, with
-             a cover + chapter label. Hidden until the first Listen. On leaving
-             the reader the router docks the host into the shell #player-dock
-             (shouldDockOnTransition now handles 'read'), so this bar goes away
-             with the view swap while narration continues in the mini-player. -->
-        <div id="reader-nowplaying" class="reader-nowplaying" hidden aria-label="Now playing">
-          <div class="reader-np-info">
-            <span id="reader-np-art" class="reader-np-art"></span>
-            <span id="reader-np-chapter" class="reader-np-chapter"></span>
+        <!-- v1.417.0 the LISTENING BAR ("Listen from here", v1.38.0). It lives INSIDE #view-root (the watch.js
+             #player-slot pattern) so it arrives with the SPA #view-root swap and read.js finds it. The shared player
+             mounts FULL into #player-slot, out of sight: this bar's own controls drive it (read.js). Hidden until
+             the first Listen. On leaving the reader the router docks the host into the shell #player-dock, so the
+             bar goes with the view while narration continues in the mini player. -->
+        <div id="reader-nowplaying" class="reader-nowplaying" role="region" aria-label="Listening" hidden>
+          <div class="reader-np-track" aria-hidden="true"><div class="reader-np-fill" id="reader-np-fill"></div></div>
+          <div class="reader-np-body">
+            <div class="reader-np-info">
+              <span id="reader-np-art" class="reader-np-art"></span>
+              <span id="reader-np-chapter" class="reader-np-chapter"></span>
+              <span id="reader-np-left" class="reader-np-left"></span>
+            </div>
+            <div class="reader-np-transport">
+              <button type="button" class="ui-btn ui-btn--plain ui-btn--lg" id="reader-np-speed" aria-label="Speed" aria-haspopup="menu"><span class="ui-btn__label">1x</span></button>
+              <button type="button" class="ui-btn ui-btn--plain ui-btn--lg ui-btn--icon" id="reader-np-prev" aria-label="Previous paragraph"><span class="ui-btn__icon"><svg class="ui-icon ui-icon--lg" aria-hidden="true" focusable="false"><use href="#i-skip_previous"/></svg></span></button>
+              <button type="button" class="ui-btn ui-btn--primary ui-btn--pill ui-btn--lg ui-btn--icon" id="reader-np-play" aria-label="Play"><span class="ui-btn__icon"><svg class="ui-icon ui-icon--lg" aria-hidden="true" focusable="false"><use href="#i-play_arrow"/></svg></span></button>
+              <button type="button" class="ui-btn ui-btn--plain ui-btn--lg ui-btn--icon" id="reader-np-next" aria-label="Next paragraph"><span class="ui-btn__icon"><svg class="ui-icon ui-icon--lg" aria-hidden="true" focusable="false"><use href="#i-skip_next"/></svg></span></button>
+              <button type="button" class="ui-btn ui-btn--plain ui-btn--lg ui-btn--icon" id="reader-np-sleep" aria-label="Sleep timer" aria-haspopup="menu" aria-pressed="false"><span class="ui-btn__icon"><svg class="ui-icon ui-icon--lg" aria-hidden="true" focusable="false"><use href="#i-bedtime"/></svg></span></button>
+            </div>
           </div>
-          <div class="reader-np-transport">
-            <button id="reader-np-prev" class="pc-btn reader-np-btn" type="button" aria-label="Previous chapter" disabled><span class="reader-np-ico" aria-hidden="true"></span></button>
-            <div id="player-slot" class="reader-player-slot"></div>
-            <button id="reader-np-next" class="pc-btn reader-np-btn" type="button" aria-label="Next chapter" disabled><span class="reader-np-ico" aria-hidden="true"></span></button>
-          </div>
+          <div id="player-slot" class="reader-player-slot"></div>
         </div>
       </div>
     </main>

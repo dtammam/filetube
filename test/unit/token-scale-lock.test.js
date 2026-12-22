@@ -45,6 +45,9 @@ const CONTRACT = {
   '--reader-paper-bg': '#f7f4ec', '--reader-paper-fg': '#1c1c1c',
   '--reader-sepia-bg': '#f0e3c9', '--reader-sepia-fg': '#3a2f20',
   '--reader-night-bg': '#101014', '--reader-night-fg': '#c8c8d0',
+  // v1.417.0 read-along: the spoken paragraph's tint (Dean's pick), read by read.js for the chapter iframe.
+  '--reader-paper-spoken': 'rgba(214, 158, 46, 0.2)', '--reader-sepia-spoken': 'rgba(166, 98, 20, 0.2)',
+  '--reader-night-spoken': 'rgba(150, 170, 230, 0.17)',
   // Tranche F.5 (Dean's ruling 4): the two structurally-coupled layout
   // constants - the NARROW amendment to "layout geometry stays literal".
   '--header-h': '56px',
@@ -154,7 +157,7 @@ const CONTRACT = {
 };
 
 test('every new-layer token is defined EXACTLY ONCE with its contract value (mode-invariant by construction)', () => {
-  assert.equal(Object.keys(CONTRACT).length, 199, 'v1.377.0: +1 --player-dock-w (the phone mini player width, shared with the handoff card beside it); v1.353: -1 --mms-ipod-blue-hi (its one reader chain, --pk-s-sel-hi on the dormant volume fill, went); UI pass gate r1: -1 --size-touch-watch-action (no consumer since the watch action row became ui-btn); step 7 (retire R2): +1 --z-sticky (the in-content sticky bar on the ladder), +1 --tile-w (a card tile\'s width); step 3: +19 primitive metrics and grounds; step 1: +41 D2 scale tokens (--scrim renamed --scrim-legacy, same count); before that: the 60-name contract (see history) + the mobile-music-skin --mms-* tokens (Click (Matte) added 17 --mms-ipodm-* for the graphite body/wheel/edge palette - the ipod-black pattern) (v1.332 -11: the Zune palette tokens left with the Zune skin; -23 +1: Black/Matte moved into their colorway role blocks, the shared --mms-ipod-clear) (v1.232.2 added 2 silver-gloss stops): v1.231 iPod-palette-wholesale + Apple grab (54), v1.231.1 +5 gloss-sheen stops, v1.232 +6 --mms-ipodk-* for the black iPod variant (body + wheel palette; the white LCD screen reuses the silver tokens). Oversized titles reuse the --fs-* scale, not bespoke tokens - the type-scale lock requires var(--fs-*)');
+  assert.equal(Object.keys(CONTRACT).length, 202, 'v1.417.0: +3 --reader-{paper,sepia,night}-spoken (the paragraph being read aloud); v1.377.0: +1 --player-dock-w (the phone mini player width, shared with the handoff card beside it); v1.353: -1 --mms-ipod-blue-hi (its one reader chain, --pk-s-sel-hi on the dormant volume fill, went); UI pass gate r1: -1 --size-touch-watch-action (no consumer since the watch action row became ui-btn); step 7 (retire R2): +1 --z-sticky (the in-content sticky bar on the ladder), +1 --tile-w (a card tile\'s width); step 3: +19 primitive metrics and grounds; step 1: +41 D2 scale tokens (--scrim renamed --scrim-legacy, same count); before that: the 60-name contract (see history) + the mobile-music-skin --mms-* tokens (Click (Matte) added 17 --mms-ipodm-* for the graphite body/wheel/edge palette - the ipod-black pattern) (v1.332 -11: the Zune palette tokens left with the Zune skin; -23 +1: Black/Matte moved into their colorway role blocks, the shared --mms-ipod-clear) (v1.232.2 added 2 silver-gloss stops): v1.231 iPod-palette-wholesale + Apple grab (54), v1.231.1 +5 gloss-sheen stops, v1.232 +6 --mms-ipodk-* for the black iPod variant (body + wheel palette; the white LCD screen reuses the silver tokens). Oversized titles reuse the --fs-* scale, not bespoke tokens - the type-scale lock requires var(--fs-*)');
   for (const [name, value] of Object.entries(CONTRACT)) {
     const defs = [...css.matchAll(new RegExp(name.replace(/[-]/g, '\\-') + '\\s*:\\s*([^;]+);', 'g'))]
       .map((m) => m[1].trim());

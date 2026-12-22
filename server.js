@@ -142,6 +142,7 @@ const mediaProjectionLib = require('./lib/media/projection'); // v1.406.0 A1: th
 // /bookcover) and the book scan's single pass; scanBooks, its overlap/coalescing
 // guard, stays in this file (other callers and the exports still reach it here).
 const booksRoutes = require('./lib/books/routes');
+const booksNarrationCache = require('./lib/books/narrationCache'); // v1.417.0: the one narration-cache purge
 const booksScanRunner = require('./lib/books/scanRunner');
 // Wave G: the pure projection of library audio (db.metadata type 'audio') into
 // the Music library - eligibility + track shaping, no I/O.
@@ -1839,12 +1840,26 @@ function setTtsStatus(bookId, spineIndex, patch) {
 // synthesis stays "the chapter you asked for + exactly one ahead", never a
 // runaway whole-book cascade. A user ensure (prefetch=false) is what advances
 // the read-ahead as the reader moves through the book.
+// v1.417.0 (R11): chapters a narration clear had to spare because somebody was streaming them. The next Listen makes them
+// again once they are idle; while they are still being served they play on as they are. Kept in memory: a restart forgets
+// it, and the clear can be asked for again.
+const ttsRerecord = new Set();
+function narrationRerecordLater(keys) { for (const key of keys) ttsRerecord.add(key); }
+function dropRerecordedAudio(key) {
+  if (!ttsRerecord.has(key) || activeProtectedPaths(Date.now()).has(ttsM4aPath(key))) return;
+  ttsRerecord.delete(key);
+  for (const p of [ttsM4aPath(key), ttsBlocksPath(key)]) {
+    try { fs.unlinkSync(p); } catch (_) { /* already gone */ }
+  }
+}
+
 function queueChapterTts(bookId, spineIndex, prefetch = false) {
   if (!ttsAvailable()) return { status: 'unavailable', key: null };
   const chapter = resolveTtsChapter(bookId, spineIndex);
   if (!chapter) return { status: 'unsupported', key: null };
   const idx = chapter.spineIndex;
   const key = ttsCacheKey(bookId, idx);
+  dropRerecordedAudio(key);
   if (fs.existsSync(ttsM4aPath(key)) && fs.existsSync(ttsBlocksPath(key))) {
     setTtsStatus(bookId, idx, { status: 'ready', key });
     return { status: 'ready', key };
@@ -3919,6 +3934,10 @@ async function scanBooks() {
 // publicBookListItem). The three path groups interleave, so they register as
 // ONE ordered block here - exactly where GET /api/books/config sat - and the
 // reading-position ping registers separately further down, where it sat.
+// v1.417.0: the one narration-cache purge, shared by the Settings clears and the reader's Re-record narration.
+const narrationPurge = booksNarrationCache.createNarrationPurge({
+  TTS_CACHE_DIR, activeProtectedPaths, booksDb, booksStore, fs, path, updateDatabase,
+});
 booksRoutes.registerRoutes(app, {
   BOOKCOVER_DIR,
   DATA_DIR, // the podcasts-root probe in the book-folder overlap net
@@ -3939,6 +3958,8 @@ booksRoutes.registerRoutes(app, {
   getMediaId,
   markServed, // keeps a streaming TTS chapter out of the cache sweep
   musicDb,
+  narrationPurge, // v1.417.0: Re-record narration
+  narrationRerecordLater,
   path,
   podcasts,
   queueChapterTts,
@@ -3948,6 +3969,7 @@ booksRoutes.registerRoutes(app, {
   scanBooks, // the overlap/coalescing scan guard (still this file's)
   ttsAvailable,
   ttsBlocksPath,
+  ttsCacheKey,
   ttsConfig,
   ttsM4aPath,
   ttsServeKey,
@@ -5435,20 +5457,18 @@ queueRoutes.registerRoutes(app, {
 configRoutes.registerCacheRoutes(app, {
   ROKU_COMPAT_DIR,
   TRANSCODE_DIR,
-  TTS_CACHE_DIR,
   activeProtectedPaths, // the recently-served set a clear must never yank a file out of
-  booksDb,
-  booksStore,
   clearAudioStatus,
   effectiveCacheCap,
   fs,
   isCompletedTranscode,
   isInFlightTranscode,
+  narrationPurge,
+  narrationRerecordLater,
   path,
   requireModifyLibrary,
   settingsStore,
   transcodeCacheSize,
-  updateDatabase,
 });
 
 // Wave 7b (slice S10a of the monolith split, docs/exec-plans/completed/

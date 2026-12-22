@@ -221,7 +221,7 @@ test('books: Scan is busy (spinner, no double request) until the refresh', async
 });
 
 // ------------------------------------------------------------------ Reader
-const READER_TOKENS = ['--reader-paper-fg', '--reader-paper-bg', '--reader-sepia-fg', '--reader-sepia-bg', '--reader-night-fg', '--reader-night-bg'];
+const READER_TOKENS = ['--reader-paper-fg', '--reader-paper-bg', '--reader-sepia-fg', '--reader-sepia-bg', '--reader-night-fg', '--reader-night-bg', '--reader-paper-spoken', '--reader-sepia-spoken', '--reader-night-spoken'];
 
 function mountReader({ detail, detailStatus = 200, toc = [], likeOk = true, broken = false, noIndex = false }) {
   const dom = new JSDOM(`<!DOCTYPE html><head></head><body>${viewRootOf('read.html')}</body>`,
@@ -232,12 +232,13 @@ function mountReader({ detail, detailStatus = 200, toc = [], likeOk = true, brok
   win.ui = ui;
   for (const t of READER_TOKENS) doc.documentElement.style.setProperty(t, '#123456');
   // loadScriptOnce resolves for a script already on the page; ePub is the fake below.
-  for (const src of ['/vendor/jszip/jszip.min.js', '/vendor/epubjs/epub.min.js', '/js/page-turn.js']) {
+  for (const src of ['/vendor/jszip/jszip.min.js', '/vendor/epubjs/epub.min.js', '/js/page-turn.js', '/js/read-along.js']) {
     const s = doc.createElement('script'); s.setAttribute('src', src); doc.head.appendChild(s);
   }
   // v1.402.0: the real page turn holds the book as a POOL of renditions (page-turn.js, loaded for real);
   // Reduce Motion is emulated so a turn lands in one step (P5) and the place can be read at once.
   win.FileTubePageTurn = require('../../public/js/page-turn.js');
+  win.FileTubeReadAlong = require('../../public/js/read-along.js');
   win.matchMedia = (q) => ({ matches: /prefers-reduced-motion: reduce/.test(q), addEventListener: () => {}, removeEventListener: () => {} });
   const pane = doc.getElementById('reader-pane');
   Object.defineProperty(pane, 'clientWidth', { value: 600 });

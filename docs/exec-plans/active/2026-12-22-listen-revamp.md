@@ -3,8 +3,8 @@ plan: listen-revamp
 harness: v2 · full
 branch: feat/v1.417.0-listen-follow-along
 anchor: outcome
-status: Planned
-next: W0 the look - mockups side by side, Dean picks
+status: Building
+next: W4 tests + docs, then the release 1 gate
 design: Dean, 2026-12-22 (intake: "pages turn in alignment with the text being played", "pick a line on the page", "a revamp", "not a super premium experience"); Root rulings below
 gate: not run
 builder: smart
@@ -81,6 +81,7 @@ behind it, faster (several paragraphs in parallel on a server engine).
 | R8 | No Settings toggles for any of it (Dean's norm). No dependency. |
 | R9 | (release 2) The audio the reader plays must start from the chosen paragraph within a few seconds of the tap on a server engine (target: first audio <= 3 s on Dean's Breeze, measured by him; <= 1 block's synth time + overhead on the fake in tests). espeak-ng and Piper keep working (concurrency 1: they are CPU-bound on the FileTube box). |
 | R10 | (release 2) Concurrency for the `openai` engine: a named default of 4 (Breeze batches up to 4 same-voice requests) with an env override `FILETUBE_TTS_OPENAI_CONCURRENCY` (1-8). Synthesis units for `openai` become SENTENCE pieces of <= ~220 chars (split inside a block, never across blocks; the block timeline stays the sum), which also keeps every request well under the relay's 45 s timeout; per-sentence timings are kept, so a sentence-level highlight is allowed if Dean wants it (R2). The cache stays a cache: a format change bumps the key (old files age out), never touches book data or progress. |
+| R11 | (added 2026-12-22; relayed by the FileTube Root, confirmed by Dean himself to the builder by AskUserQuestion, "Yes, add it") A voice changed behind the same voice name leaves the cache key as it was, so: (1) "Re-record narration" in the reader's More menu deletes THIS book's cached chapter audio after a confirm; shown only to somebody who may clear the cache (`requireModifyLibrary`, the permission of `POST /api/cache/clear`); if this book is playing it STOPS first. (2) Settings > Scan & cache > "Clear narration audio" purges the narration of every book and no transcode, through the one purge both clears share. (3) No automatic detection, no relay change, no toggle. A chapter served in the last 10 minutes is never deleted (the existing spare rule); it is made again at its first Listen once idle. |
 
 ## Step 0 (read before anything)
 
@@ -121,11 +122,14 @@ behind it, faster (several paragraphs in parallel on a server engine).
 - **W3 - the listening bar.** Per R5 and Dean's W0 pick, built from the existing ui primitives and the player's
   `applyPlaybackRate`; sleep timer in the reader (or the player if it belongs there - one place). Lock screen unchanged
   (test the MediaSession handlers still route chapter prev/next).
+- **W3b - re-record narration** (R11): the shared purge, `DELETE /api/books/:id/narration`, `POST /api/cache/clear-narration`,
+  the menu row and the Settings button. Mutation-bound: only that book's keys, the active-stream spare, the permission, no
+  transcode touched.
 - **W4 - tests + docs.** Mutation-bound tests for each behavior (drop the follow, the suspend, the tap seek, the rate
   apply, the sleep stop -> each red). FEATURES.md / ROADMAP entry. Full dual-Node suite once before the gate.
 
-Gate (release 1): adversary (floor) + qa per `.harness/scrutiny.toml`. Brief: LESSONS 4, 5, 6, 8, 11; surfaces: page
-engine state after follow + manual swipe races, the pool views, a chapter whose chunker count differs from the DOM,
+Gate (release 1): adversary (floor) + qa per `.harness/scrutiny.toml`. Brief: LESSONS 4, 5, 6, 8, 11; surfaces: data deletion
+scope (another book's audio, transcodes) and its permission (R11), page engine state after follow + manual swipe races, the pool views, a chapter whose chunker count differs from the DOM,
 lock screen / background play, desktop reader, the iPhone app. Release v1.417.0 per RELEASING.md; ask Dean before
 `gh pr merge`; device checks "Read-along (v1.417.0)" in DEVICE-CHECKS.md.
 
@@ -161,6 +165,9 @@ Read-along (v1.417.0): (a) Listen: the spoken paragraph is highlighted and the p
 Read from here. (d) Swipe pages while it reads: it does not yank back; "Back to the voice" returns. (e) Speed 1.5x: the
 highlight keeps up. (f) Sleep 15 min stops it. (g) Lock the phone mid-chapter, unlock later: the page catches up to the
 voice. (h) Chapter end continues on the next chapter's page. (i) The same in the PWA/Safari.
+(j) After a voice change: More > Re-record narration, confirm, Listen: the new voice (a chapter heard in the last 10 minutes
+follows after that). Another book keeps its audio. (k) Settings > Scan & cache > Clear narration audio: every book is recorded
+again at its next Listen; videos already converted still start at once.
 Listen no wait (v1.418.0): (a) Mid-chapter Listen speaks within ~3 s. (b) It plays through the whole chapter with no
 audible gap (note any). (c) Lock screen controls work across the parts. (d) Tap far ahead before it is made: a short wait,
 then it plays from there.
@@ -172,8 +179,22 @@ iOS app (no build needed).
 
 ## Evidence (the builder fills this)
 
-- W0 candidates + Dean's pick:
-- W1 block->page probe numbers:
+- W0 candidates + Dean's pick: three highlights (soft tint, left rule, underline wash) in paper / sepia / night and three
+  bars, sent side by side at 393x852; Dean picked (2026-12-22, AskUserQuestion) **highlight A "Soft tint"** and **bar 1
+  "Two rows"**.
+- W1 block->page probe numbers: a page is exactly one container-wide column of the chapter's frame in Chromium and WebKit
+  (393x852: 361 px stride; 1280x800: 458 px), so a block's page = floor(rect.left / width) against scrollLeft / width.
+  `scripts/read-along-probe.js follow` (real server, chunker, worker, player; a fake relay): 14/14 in Chromium and in WebKit.
+  Follow by turn: 0 blank frames at rest of 718 (Chromium) / 401 (WebKit); by jump: 0 of 51 / 53 - stop rule (b) not hit.
+  The mark moves no line (every paragraph's rects identical with and without it) - stop rule (c) not hit.
+  `... bar`: 12/12 in both engines.
+- Build decisions (release 1): (1) R3's "first line" is applied to the CHARACTER the voice is estimated to be on (the share
+  of the block's time elapsed, over its text), which is the first line when a block starts; a paragraph that runs over the
+  page's foot is followed across it. (2) A chapter's end continues through the player's existing trackNav advance
+  (`autoAdvanceViaTrackNav`, as music); there was no auto-advance before. `ignoreLoop`: a Loop left on by a song no longer
+  holds a book on one chapter. (3) The sleep timer lives in the player: narration outlives the reader in the mini player.
+  (4) iOS sends no click for a tap on plain text, so paragraph taps are heard on pointer events; a long press is a 450 ms
+  hold or, on touch, the text selection it makes.
 - Breeze facts: received 2026-12-22 (in "What exists today"); note any the build measures differently:
 - Release 1 mutants + suites (counts, both Nodes) + gate:
 - W5 measurements + the chosen shape:

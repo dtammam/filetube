@@ -25,6 +25,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const EXPECTED = [
   'lib/admin/backup.js',
   'lib/auth/routes.js',
+  'lib/books/narrationCache.js', // v1.417.0: the narration purge, out of lib/config/routes.js
   'lib/books/routes.js',
   'lib/books/scanRunner.js',
   'lib/config/routes.js',

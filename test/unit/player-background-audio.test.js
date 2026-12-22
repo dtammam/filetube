@@ -452,7 +452,7 @@ test('F2 source-lock: runEndedCompletionCascade preserves the pre-existing save/
   assert.match(body, /clearProgressInterval\(\);/);
   assert.match(body, /if \(!liveMode && el\) el\.currentTime = 0;/);
   assert.match(body, /setPlaybackState\('none'\);/);
-  assert.match(body, /if \(isLoopEnabled\(\)\) \{/, 'loop must still take precedence over autoplay-advance (AC49)');
+  assert.match(body, /if \(loopApplies\(\)\) \{/, 'loop must still take precedence over autoplay-advance (AC49)');
   assert.match(body, /handleAutoplayNext\(\);/);
 });
 
@@ -473,7 +473,7 @@ test('F2 decision: runEndedCompletionCascade DEFERS autoplay-next (via pendingAu
 test('F2 source-lock: loop-replay while backgrounded acts on `el` (the hidden audio element), never re-foregrounds the video', () => {
   const match = /function runEndedCompletionCascade\(el, opts\) \{([\s\S]*?)\n {2}\}/.exec(PLAYER_JS);
   const body = match[1];
-  const loopBranch = /if \(isLoopEnabled\(\)\) \{([\s\S]*?)\n {4}\}/.exec(body);
+  const loopBranch = /if \(loopApplies\(\)\) \{([\s\S]*?)\n {4}\}/.exec(body);
   assert.ok(loopBranch, 'expected the loop-replay branch');
   assert.match(loopBranch[1], /el\.currentTime = 0;/);
   assert.match(loopBranch[1], /el\.play\(\)\.catch/);

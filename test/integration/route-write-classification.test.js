@@ -163,6 +163,8 @@ const CLASSIFICATION = {
   'POST /api/music/scan': 'library-write',
   'POST /api/tv/scan': 'library-write',
   'POST /api/cache/clear': 'library-write',
+  'POST /api/cache/clear-narration': 'library-write', // v1.417.0
+  'DELETE /api/books/:id/narration': 'library-write', // v1.417.0: Re-record narration
   'POST /api/trash/:id/restore': 'library-write',
   'DELETE /api/trash/:id': 'library-write',
   'POST /api/trash/purge-all': 'library-write', // v1.158: bulk "Empty trash"
@@ -340,6 +342,7 @@ const VISIBILITY = {
   'DELETE /api/podcasts/episodes/:id': 'enforced',
   'POST /api/podcasts/episodes/:id/restore': 'enforced',
   'POST /api/books/:id/cover': 'enforced',
+  'DELETE /api/books/:id/narration': 'enforced', // v1.417.0: bookVisibleTo -> 404 before any key is computed
   'POST /book/:id/tts/:spineIndex/ensure': 'enforced',
   'POST /api/ytdlp/repull-metadata/item/:mediaId': 'enforced',
   'POST /api/ytdlp/repull-metadata/item/:mediaId/relocate': 'enforced',
@@ -483,6 +486,7 @@ const VISIBILITY = {
   'POST /api/music/scan': na('triggers the music rescan; same shape as /api/scan'),
   'POST /api/tv/scan': na('triggers the Shows rescan; writes scan state, returns no per-item data'),
   'POST /api/cache/clear': na('transcode-cache lifecycle; touches derived cache files only, never library items'),
+  'POST /api/cache/clear-narration': na('narration-cache lifecycle; derived files only, never library items'),
   'POST /api/subscriptions': na('channel REGISTRY row create; the registry is shared by design (documented product shape)'),
   'DELETE /api/subscriptions/:id': na('channel registry row delete; no library item addressed'),
   'PATCH /api/subscriptions/:id': na('channel registry row edit; no library item addressed'),

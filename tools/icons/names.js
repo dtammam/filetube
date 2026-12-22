@@ -27,6 +27,7 @@ const NAMES = [
   // media
   'play_arrow', 'pause', 'skip_next', 'skip_previous', 'fast_forward', 'fullscreen', 'fullscreen_exit',
   'picture_in_picture_alt', 'closed_caption', 'speed', 'volume_up', 'volume_off',
+  'bedtime', // v1.417.0: the listening bar's sleep timer
   // v1.379.0 Feed mode: the bottom-bar / sidebar glyph
   'dynamic_feed',
   // Watch later (v1.343): the clock
@@ -39,7 +40,7 @@ const NAMES = [
   'checklist',
 ];
 
-const FILL = ['notifications', 'notifications_active', 'push_pin', 'keep', 'thumb_up', 'favorite', 'star',
+const FILL = ['bedtime', 'notifications', 'notifications_active', 'push_pin', 'keep', 'thumb_up', 'favorite', 'star',
   'home', 'subscriptions',
   // sweep S1 (F49): the bottom bar's selected tab is its FILLED glyph in ink, so every tab
   // glyph has a twin (home, subscriptions and star above)
