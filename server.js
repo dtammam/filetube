@@ -1658,11 +1658,13 @@ exec('ffmpeg -version', (error) => {
 //
 // Strictly opt-in like yt-dlp: the engine binary + (for Piper) a voice model
 // must be present, else the feature stays dark and the reader is fully
-// functional. `ttsEngineAvailable` is the async probe result; `ttsAvailable()`
-// ANDs it with ffmpeg (needed for the WAV->m4a encode), read at request time so
-// both async boot probes have settled by the time any route is hit.
+// functional. `ttsEngineAvailable` is the async binary probe's result for piper
+// and espeak-ng, and plain CONFIGURATION for openai (v1.416.1 R1: a URL and a
+// voice; no network check gates it). `ttsAvailable()` ANDs it with ffmpeg
+// (needed for the WAV->m4a encode), read at request time so the async boot
+// probes have settled by the time any route is hit.
 const ttsConfig = booksTtsConfig.parseTtsConfig(process.env);
-let ttsEngineAvailable = false;
+let ttsEngineAvailable = booksTtsConfig.openaiConfigured(ttsConfig);
 let ttsEngineVersion = null; // v1.41.0: shown on the Stats About section (espeak-ng only; see parseEngineVersion)
 // v1.416.0: the host the openai engine talks to, for log lines. `URL.host` is
 // hostname:port only - never the userinfo, path or query - and the key is never
@@ -1670,39 +1672,48 @@ let ttsEngineVersion = null; // v1.41.0: shown on the Stats About section (espea
 function ttsOpenAiHost() {
   try { return new URL(ttsConfig.openaiUrl).host; } catch (_) { return '(invalid URL)'; }
 }
-// v1.416.0 (R5): the openai engine is lit when URL + voice are set AND one boot
-// probe gets ANY HTTP answer from <base>/models within 5 s (a 401/404 still
-// proves a server is there: Kokoro answers /v1/models, others may not). A
-// connection error or timeout leaves it dark with ONE log line naming the host.
-// Later outages do not flip this flag: that chapter fails and the next ensure
-// retries (R5). Returns the probe promise so a test can await it.
-function probeTtsServer() {
-  if (!booksTtsConfig.openaiConfigured(ttsConfig)) {
-    const missing = [!ttsConfig.openaiUrl && 'FILETUBE_TTS_OPENAI_URL (an http(s) URL)', !ttsConfig.openaiVoice && 'FILETUBE_TTS_OPENAI_VOICE'].filter(Boolean).join(' and ');
-    console.log(`TTS: engine 'openai' needs ${missing} -- "Listen from Here" disabled (books still work).`);
-    return Promise.resolve(false);
+// v1.416.1 (R2): the openai server probe is a DIAGNOSTIC LOG ONLY; it never
+// changes availability. (v1.416.0 lit the engine from ONE probe armed at module
+// load: on a big library the synchronous boot work outlasted its 5 s timeout,
+// and the abort beat the answer that had already arrived, so Listen stayed dark
+// with a healthy server.) It starts once FileTube is listening, so boot work
+// cannot race its timeout, and tries again on a failure. ANY HTTP answer from
+// <base>/models counts as reachable (a 401/404 still proves a server is there).
+// Each try logs one line naming the host. Resolves true on the first answer,
+// false when every try failed or the engine is not configured (nothing is sent),
+// so a test can await it.
+async function startTtsServerProbe() {
+  if (!booksTtsConfig.openaiConfigured(ttsConfig)) return false;
+  for (let attempt = 1; ; attempt++) {
+    if (await probeTtsServerOnce(attempt)) return true;
+    if (attempt >= TTS_OPENAI_PROBE_TRIES) return false;
+    await new Promise((resolve) => { setTimeout(resolve, TTS_OPENAI_PROBE_RETRY_MS).unref(); });
   }
+}
+function probeTtsServerOnce(attempt) {
   const req = booksTtsEngine.buildOpenAiProbeRequest({ url: ttsConfig.openaiUrl, key: ttsConfig.openaiKey });
   return fetch(req.url, { ...req.init, signal: AbortSignal.timeout(TTS_OPENAI_PROBE_TIMEOUT_MS) })
     .then((res) => {
       if (res.body) res.body.cancel().catch(() => {});
-      ttsEngineAvailable = true;
-      // A 3xx lights it too (the server is there) but every speech request
-      // refuses redirects, so say which URL to fix (gate r1 Q5).
+      // A 3xx is an answer too (the server is there) but every speech request
+      // refuses redirects, so say which URL to fix (v1.416.0 gate r1 Q5).
       const hint = (res.status === 401 || res.status === 403) ? ' (it answered the probe with HTTP ' + res.status + ': check FILETUBE_TTS_OPENAI_KEY)'
         : ((res.status >= 300 && res.status < 400) ? ' (it answered the probe with a redirect, HTTP ' + res.status + ', which synthesis will not follow: set FILETUBE_TTS_OPENAI_URL to the final address)' : '');
-      console.log(`TTS engine 'openai' at ${ttsOpenAiHost()} is reachable -- "Listen from Here" enabled${hint}.`);
+      console.log(`TTS engine 'openai' at ${ttsOpenAiHost()} is reachable${hint}.`);
       return true;
     })
     .catch((err) => {
       // The reason is a code or an error NAME only (never err.message or the
       // URL): key-free and userinfo-free by construction.
       const reason = (err && err.cause && err.cause.code) || (err && err.name) || 'error';
-      console.log(`TTS engine 'openai' at ${ttsOpenAiHost()} is unreachable (${reason}) -- "Listen from Here" disabled (books still work).`);
+      console.log(`TTS engine 'openai' at ${ttsOpenAiHost()} is unreachable (${reason}), try ${attempt} of ${TTS_OPENAI_PROBE_TRIES} -- "Listen from Here" stays on; a chapter asked for while the server is down fails and can be retried.`);
       return false;
     });
 }
-const TTS_OPENAI_PROBE_TIMEOUT_MS = 5000;
+// The two env overrides are TEST hooks, clamped like the block timeout below.
+const TTS_OPENAI_PROBE_TIMEOUT_MS = booksTtsConfig.envPositiveInt(process.env.FILETUBE_TTS_OPENAI_PROBE_TIMEOUT_MS, 10000, 2147483647);
+const TTS_OPENAI_PROBE_RETRY_MS = booksTtsConfig.envPositiveInt(process.env.FILETUBE_TTS_OPENAI_PROBE_RETRY_MS, 30000, 2147483647);
+const TTS_OPENAI_PROBE_TRIES = 3;
 // v1.416.0 (R7): one block's request, body read included, must finish within
 // this; a hung server fails that chapter instead of wedging the worker.
 // The env override is a TEST hook (the FILETUBE_TTS_DEFER_POLL_MS posture),
@@ -1718,9 +1729,14 @@ const TTS_OPENAI_MAX_BYTES = booksTtsConfig.envPositiveInt(process.env.FILETUBE_
 // v1.416.0 (gate r1 A1/Q1/S1): the most of an ERROR reply we read for the log
 // line; the rest is cancelled unread, so an endless 500 body costs 4 KB.
 const TTS_OPENAI_ERROR_BODY_BYTES = 4096;
-const ttsServerProbe = ttsConfig.engine === 'openai' ? probeTtsServer() : null;
 (function probeTtsEngine() {
-  if (ttsConfig.engine === 'openai') return; // probed over HTTP above, no binary
+  if (ttsConfig.engine === 'openai') { // no binary; lit by configuration (R1)
+    if (!ttsEngineAvailable) {
+      const missing = [!ttsConfig.openaiUrl && 'FILETUBE_TTS_OPENAI_URL (an http(s) URL)', !ttsConfig.openaiVoice && 'FILETUBE_TTS_OPENAI_VOICE'].filter(Boolean).join(' and ');
+      console.log(`TTS: engine 'openai' needs ${missing} -- "Listen from Here" disabled (books still work).`);
+    }
+    return;
+  }
   const bin = booksTtsConfig.activeBin(ttsConfig);
   // `--version` may be unknown to a given engine build; ONLY a spawn failure
   // (ENOENT: not installed) disqualifies it. A binary that runs but exits
@@ -7779,6 +7795,10 @@ if (require.main === module) {
       console.log(`  FileTube server running at http://localhost:${PORT}`);
       console.log(`==================================================`);
 
+      // v1.416.1 (R2): the TTS server check is a log line only, and starts here
+      // so no boot work before the listen can outlast its timeout.
+      setImmediate(() => { startTtsServerProbe(); });
+
       // v1.30 A2 (AC2.4): the initial boot scan now runs AFTER the server is
       // already accepting connections, not before -- previously
       // `scanDirectories()` was kicked off (and, pre-A2, fully `await`ed by
@@ -7871,9 +7891,9 @@ module.exports = {
   // v1.38.0 TTS: boot reconcile (stale-status/orphan-temp sweep), exported for
   // direct test coverage (mirrors reconcileTranscode's own testing contract).
   reconcileTtsCacheAtBoot,
-  // v1.416.0: the openai engine's boot probe promise (null for other engines),
-  // so a test awaits the probe instead of sleeping.
-  ttsServerProbe,
+  // v1.416.1: the openai engine's diagnostic probe (a real boot starts it after
+  // the listen); a test starts it and awaits the promise instead of sleeping.
+  startTtsServerProbe,
   currentBookScanState,
   BOOKCOVER_DIR,
   // v1.44 music: scanner + state accessor + art dir + probe/art helpers,

@@ -1,9 +1,8 @@
 'use strict';
 
-// [INTEGRATION] v1.416.0 R5 - the boot probe's 401 arm (its own server.js
-// process): a server that answers the probe with 401 still LIGHTS the engine
-// (any HTTP answer is reachable) and the boot line hints at the key. The
-// no-voice arm is books-tts-openai-novoice.test.js.
+// [INTEGRATION] The openai probe's 401 arm (its own server.js process): a
+// server that answers 401 is reachable (any HTTP answer is) and the log line
+// hints at the key. The no-voice arm is books-tts-openai-novoice.test.js.
 
 const os = require('node:os');
 const fs = require('node:fs');
@@ -34,10 +33,10 @@ before(async () => {
 });
 after(async () => { fake.closeAllConnections?.(); await new Promise((r) => fake.close(r)); });
 
-test('a 401 on the probe lights the engine and the boot line hints at FILETUBE_TTS_OPENAI_KEY; no key = no Authorization header', async () => {
-  assert.strictEqual(await srv.ttsServerProbe, true);
+test('a 401 on the probe is reachable and the log line hints at FILETUBE_TTS_OPENAI_KEY; no key = no Authorization header', async () => {
+  assert.strictEqual(await srv.startTtsServerProbe(), true);
   assert.deepStrictEqual(hits.map((h) => h.url), ['/v1/models']);
   assert.ok(!('authorization' in hits[0].headers), 'keyless config sends no Authorization');
   const lines = logLines.filter((l) => l.includes("TTS engine 'openai'"));
-  assert.deepStrictEqual(lines, [`TTS engine 'openai' at 127.0.0.1:${fake.address().port} is reachable -- "Listen from Here" enabled (it answered the probe with HTTP 401: check FILETUBE_TTS_OPENAI_KEY).`]);
+  assert.deepStrictEqual(lines, [`TTS engine 'openai' at 127.0.0.1:${fake.address().port} is reachable (it answered the probe with HTTP 401: check FILETUBE_TTS_OPENAI_KEY).`]);
 });
