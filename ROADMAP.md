@@ -462,6 +462,10 @@
 
 ### Features
 
+- [ ] **Read-along follow-ups (v1.417.0)** _(2026-12-22)_: (1) word-by-word highlight: needs word timing from the TTS server
+  (the paragraph is the unit today); (2) leave the reader while it reads and come back: the voice plays on in the dock, but
+  the reader does not pick the highlight up again until Listen is tapped; (3) a visual scene for the listening bar needs a
+  voice engine in the visual harness (scripts/read-along-probe.js `bar` measures it meanwhile).
 - [ ] **TTS server follow-ups (v1.416.0)** _(2026-12-22)_: (1) a voice picker in Settings fed by the server's voice list
   (Kokoro: `GET /v1/audio/voices`), replacing the env-only voice; (2) split a paragraph over 4096 characters into
   several requests and join the WAVs, so a long paragraph does not fail its chapter on OpenAI itself; (3) gate r2
@@ -1021,6 +1025,20 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 - [x] **yt-dlp prune/mount-loss deep redesign** (#10) — ✅ PARTIALLY CLOSED v1.33.0: Dean's Option C shipped globally (`detectVanishedRoots` — empty-but-present mountpoint = unmount signature, protect don't reap; escape hatch = remove the folder from Settings). Cases 2–3 (changed download-dir orphaning, disabled+transient unmount) remain in the tracker. — treat "a root's entire content vanished at once" as an unmount signature globally so an empty-but-present mountpoint can't reap library entries/watch-progress.
 
 ## Shipped
+
+### v1.417.0 - The book follows the voice (2026-12-22)
+
+- Dean: listening to a book should show where the voice is and keep the page with it. Release 1 of 2; plan:
+  docs/exec-plans/active/2026-12-22-listen-revamp.md (release 2, v1.418.0, removes the wait before a chapter starts).
+- The paragraph being read is tinted in all page views and themes; the page turns (or jumps) with the voice, mid-paragraph
+  when it runs over the foot. A page moved by hand suspends that behind "Back to the voice". Tap a paragraph: the voice goes
+  there. Long press while nothing is read: "Read from here".
+- The now-playing bar is a listening bar: chapter, time left, previous / next paragraph, speed, sleep timer. A chapter's end
+  goes on to the next chapter even with a song's Loop left on.
+- Re-record narration (one book) and Settings > Clear narration audio (all), one purge shared with the cache clear; a chapter
+  served in the last 10 minutes is spared and made again at its first Listen after that.
+- Measured (scripts/read-along-probe.js, Chromium and WebKit): 0 blank frames on a followed turn or jump; the tint moves no
+  line of text.
 
 ### v1.416.1 - The Listen button is there whenever your TTS server is set up (2026-12-22)
 

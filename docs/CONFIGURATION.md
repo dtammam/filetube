@@ -249,6 +249,11 @@ wheels and would add ~300 MB to the image), so it's opt-in for those who want
 the better voice. FFmpeg (already in the image) encodes the audio for both
 engines.
 
+**Same voice name, new sound?** FileTube keeps a chapter's audio until the engine, voice or speed setting changes. If
+your server changes what a voice sounds like behind the same name, use **Re-record narration** in the book's More menu
+(that book) or **Settings > Clear narration audio** (every book). A chapter played in the last 10 minutes is kept and
+made again after that. Both need the permission to modify the library.
+
 | Variable | Default | Purpose |
 |---|---|---|
 | `FILETUBE_TTS_ENGINE` | `espeak-ng` *(image)* / `piper` *(code)* | Which engine to use: `piper`, `espeak-ng` or `openai` (your own TTS server, below). The Docker image defaults to the bundled `espeak-ng`; set `piper` (with a model below) to upgrade. |

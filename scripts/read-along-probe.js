@@ -279,11 +279,14 @@ const MODES = {
 async function main() {
   const [mode, which = 'chromium'] = process.argv.slice(2);
   if (!MODES[mode]) { console.log(`usage: node scripts/read-along-probe.js <${Object.keys(MODES).join('|')}> [chromium|webkit|both]`); process.exit(2); }
-  const env = await boot();
-  for (const engine of which === 'both' ? ['chromium', 'webkit'] : [which]) {
-    console.log(`--- ${mode} ${engine}`);
-    try { await MODES[mode](env, engine); } catch (e) { check(`${mode} ${engine} ran to its end`, false, String(e && e.message).slice(0, 400)); }
+  // One process and one library per engine: the book reopens where the last reader left it, and every mode starts at chapter one.
+  if (which === 'both') {
+    const codes = ['chromium', 'webkit'].map((engine) => require('node:child_process').spawnSync(process.execPath, [__filename, mode, engine], { stdio: 'inherit' }).status);
+    process.exit(codes.every((c) => c === 0) ? 0 : 1);
   }
+  const env = await boot();
+  console.log(`--- ${mode} ${which}`);
+  try { await MODES[mode](env, which); } catch (e) { check(`${mode} ${which} ran to its end`, false, String(e && e.message).slice(0, 400)); }
   console.log(`${results.filter(Boolean).length}/${results.length} passed`);
   process.exit(results.every(Boolean) ? 0 : 1);
 }

@@ -128,7 +128,8 @@ behind it, faster (several paragraphs in parallel on a server engine).
 - **W4 - tests + docs.** Mutation-bound tests for each behavior (drop the follow, the suspend, the tap seek, the rate
   apply, the sleep stop -> each red). FEATURES.md / ROADMAP entry. Full dual-Node suite once before the gate.
 
-Gate (release 1): adversary (floor) + qa per `.harness/scrutiny.toml`. Brief: LESSONS 4, 5, 6, 8, 11; surfaces: data deletion
+Gate (release 1): adversary (floor) + qa + security-brief (raised by the builder: `.harness/scrutiny.toml` forces the full seats
+for a diff that deletes data and matches `**/*token*`). Brief: LESSONS 4, 5, 6, 8, 11; surfaces: data deletion
 scope (another book's audio, transcodes) and its permission (R11), page engine state after follow + manual swipe races, the pool views, a chapter whose chunker count differs from the DOM,
 lock screen / background play, desktop reader, the iPhone app. Release v1.417.0 per RELEASING.md; ask Dean before
 `gh pr merge`; device checks "Read-along (v1.417.0)" in DEVICE-CHECKS.md.
@@ -199,3 +200,9 @@ iOS app (no build needed).
 - Release 1 mutants + suites (counts, both Nodes) + gate:
 - W5 measurements + the chosen shape:
 - Release 2 mutants + suites + gate:
+- W3b / W4: Dean's own yes to R11 by AskUserQuestion. Tests: `reader-read-along` (14, real read.js + page-turn.js +
+  read-along.js, the server chunker's timings), `player-listening-bar` (7, real player.js), `read-along`, `books-tts` (R11),
+  `rbac-books-enforcement` (permission 403, hidden book 404, nothing deleted). 38 of 38 mutants red on a git archive of
+  c87022fb. Probe after W3b: follow 14/14 and bar 12/12 in Chromium and in WebKit. (Run as `both` it first
+  failed 3 checks in WebKit, every time: the second engine reopened the book where the first had left it, in another chapter;
+  the probe assumed chapter one. One library per engine now.) No visual scene: the harness has no voice engine (ROADMAP Planned).
