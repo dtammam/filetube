@@ -1,0 +1,125 @@
+---
+plan: tts-probe-never-gates
+harness: v2 · full
+branch: fix/v1.416.1-tts-probe
+anchor: outcome
+status: Planned
+next: W1 the failing test (a blocked boot loop darkens Listen today)
+design: Dean, 2026-12-22 (device report: no Listen button with a working server); Root re-root-cause below
+gate: not run
+builder: smart
+---
+
+# Listen from Here lights with your TTS server even when FileTube's boot is busy (v1.416.1)
+
+Kickoff 2026-12-22 (FileTube Root). **Builder: Smart (Opus)** - a shipped feature failed on Dean's device; the cause is
+re-rooted below with a reproduction, and the fix reverses a Root ruling (v1.416.0 R5) in the TTS availability seam.
+
+## The outcome Dean will see
+
+With his five `FILETUBE_TTS_*` variables set (engine `openai`, URL `http://10.5.37.182:1237/v1`, model, voice, key), a
+restart shows the headphones (Listen from Here) button in the reader, every restart, however long FileTube's boot takes.
+If his TTS server is down when he taps it, that chapter says it failed and a later tap retries; the button never
+depends on the server being up at the instant FileTube started.
+
+## What happened (measured, 2026-12-22)
+
+- Dean's report: the Listen button is missing; the boot log says `TTS engine 'openai' at 10.5.37.182:1237 is unreachable
+  (TimeoutError)` on EVERY restart. From inside the FileTube container, with the real key: `GET <URL>/models` -> HTTP
+  200 in ~1 s; `POST <URL>/audio/speech` -> a 28 KB WAV in 0.74 s. From the Root's box: 401 (no key) in 2-54 ms by curl
+  and by Node `fetch`. So the server, network, URL and key are all fine.
+- The probe (`server.js` `probeTtsServer`, started at MODULE LOAD at `server.js:1721`
+  `const ttsServerProbe = ttsConfig.engine === 'openai' ? probeTtsServer() : null;`) arms
+  `AbortSignal.timeout(TTS_OPENAI_PROBE_TIMEOUT_MS = 5000)` and then the rest of server.js boot runs SYNCHRONOUSLY
+  (module requires, the first `loadDatabase()`, `sweepAgedTranscodes`, `evictTranscodeCache`, `reconcileTtsCacheAtBoot`,
+  ... `server.js:7660-7680`) on Dean's large library. When the event loop frees, Node runs the TIMERS phase before the
+  POLL phase, so the abort fires before the already-arrived response is read.
+- Reproduced by the Root: Node `fetch` to Dean's server with a 5 s `AbortSignal.timeout`, then 6 s of synchronous
+  work -> `FAILED TimeoutError 6049 ms` (the server had answered within ms). This is the cause; the builder re-measures it
+  in a test (W1) and confirms Dean's boot is long with `docker logs -t` timestamps if he is around (not a stop).
+- The deeper fault is the Root's v1.416.0 R5: ONE boot probe gated the whole feature, so any transient (busy boot,
+  the TTS container starting after FileTube, a network blip) darkened Listen until the next restart.
+
+## Rulings
+
+| # | Ruling |
+|---|---|
+| R1 | (reverses v1.416.0 R5) The `openai` engine is AVAILABLE when it is configured (URL + voice, `openaiConfigured`) and ffmpeg is present. No network check gates `ttsAvailable()`. |
+| R2 | The probe stays as a DIAGNOSTIC log only: it starts after `app.listen` (inside its callback, via `setImmediate`/a short unref'd timer), with a timeout that is not raced by boot (10 s), and retries on failure (e.g. 3 tries, 30 s apart, unref'd) logging each result once: reachable (with the existing 401/403 and 3xx hints) or unreachable (code/name only, never the key or URL path). It never flips availability either way. |
+| R3 | A server down at synthesis time keeps today's behavior: that chapter is `failed`, the reader shows it, the next ensure retries. No change to `synthesizeOpenAiBlock`, its timeout, caps or key scrubbing. |
+| R4 | Stats > About `tts.available` follows R1. No new setting, no Settings toggle. |
+| R5 | espeak-ng and piper availability probes are unchanged (they check a local binary/model, not a network). |
+
+## Step 0 (read before anything)
+
+- `AGENTS.md`, `docs/LESSONS.md` sections 0, 1, 2, 3, 11 (a shipped fix that fails on the device = re-root-cause; test
+  binding; live seams), `docs/CONTRIBUTING.md`, `docs/RELEASING.md`, the completed plan
+  `docs/exec-plans/completed/2026-12-22-tts-server-engine.md` (v1.416.0 and its gate findings).
+- Environment and git exactly as AGENTS.md + memory: fnm Node PATH (22.23.1 and 24.20.0); stage by name; `-F <file>`
+  commits; never `--no-verify`, force-push or self-merge; main is PROTECTED (PR flow; ask Dean before `gh pr merge`).
+  Work in the worktree the launcher made.
+- Stop rules: (a) W1 cannot make today's code go dark with a blocked loop (the mechanism above is wrong) -> stop, report
+  the measurement, ask; (b) anything else reads `ttsEngineAvailable` / `ttsServerProbe` in a way R1 breaks (a route, a
+  test contract the gate approved) -> report and ask; (c) a dependency -> stop.
+
+## Seams (verified by the Root at main 43b944c2)
+
+- `server.js:1670-1722` - `ttsOpenAiHost`, `probeTtsServer`, `TTS_OPENAI_PROBE_TIMEOUT_MS`, the module-load
+  `ttsServerProbe`; `server.js:1724-1750` the local-binary `probeTtsEngine`; `ttsAvailable()` (`ttsEngineAvailable &&
+  ffmpegAvailable`).
+- `server.js:7777` `app.listen(PORT, '0.0.0.0', () => {...})` - where the diagnostic probe starts.
+- `server.js:7876` exports `ttsServerProbe`; tests await it: `test/integration/books-tts-openai{,-probe,-probe-redirect,
+  -dark,-novoice}.test.js`. Re-shape the export (e.g. a `startTtsServerProbe()` that returns the promise, or the first
+  try's promise) and update those tests to the new contract: `-dark` (server unreachable) now asserts Listen is
+  AVAILABLE and the log says unreachable; `-novoice` stays dark (not configured).
+- `lib/books/tts-config.js` `openaiConfigured`; `lib/books/routes.js:197` `/api/books/tts/config`;
+  `lib/media/routes.js:1776` Stats.
+- `docs/CONFIGURATION.md` TTS section (line ~233): the "lights only when the server answers at boot" wording.
+
+## Waves
+
+- **W1 - the failing test first.** An integration test that starts the openai engine against a local fake server that
+  answers in 1 ms, then blocks the event loop > the probe timeout right after module load (a sync busy-wait in the test
+  harness after require), and asserts `/api/books/tts/config` -> `available: true`. On today's code it must go RED
+  (record the red run verbatim in the evidence). Also a test: the server is DOWN at boot -> available true, the log line
+  says unreachable, then the server comes up -> ensure -> ready.
+- **W2 - the fix.** R1 + R2. Keep the probe's log lines (key-free), add the retry, move the start after listen. Re-run
+  W1 green; re-run the whole TTS set (config, engine, openai*, espeak, piper paths, stats-books-about) on both Nodes.
+  Mutants: re-gate availability on the probe (red), start the probe at module load again (W1 red), drop the retry (its
+  test red).
+- **W3 - docs + lesson.** CONFIGURATION.md wording (lit when configured; the log line is a diagnostic; a down server
+  shows as a failed chapter). LESSONS.md section 11: "a timeout armed before synchronous boot work measures the boot,
+  not the peer; a one-shot boot probe must never gate a feature" (with the v1.416.1 reproduction).
+- Full dual-Node suite once before the gate.
+
+## Gate
+
+adversary (floor) + qa + security-brief (the network boundary and the key are touched). Brief with LESSONS 1, 2, 3, 10, 11
+and surfaces: the key in the new retry log lines; a probe still racing boot; the unconfigured case staying dark;
+espeak/piper unchanged; the tests' new contract not weakening a v1.416.0 guard. Ship on CRITICAL/WARNING closure; after
+two rounds ask Dean at round three.
+
+## Release
+
+v1.416.1 per `docs/RELEASING.md` + AGENTS.md; close this plan in the same PR
+(`node scripts/plan-complete.js docs/exec-plans/active/2026-12-22-tts-probe-never-gates.md "Shipped v1.416.1" --apply`).
+Ask Dean before `gh pr merge`. Send Dean a PushNotification when the tag's Publish run is green: he pulls the image and
+restarts.
+
+## Device checks Dean will owe (docs/DEVICE-CHECKS.md, "TTS server button (v1.416.1)")
+
+(a) Pull v1.416.1, restart: the reader shows the headphones button; the log says reachable (maybe after a retry).
+(b) Tap it: his server's voice reads. (c) Restart FileTube 3 times: the button is there every time. (d) Stop the TTS
+server, restart FileTube: the button is still there; tapping it says the chapter failed; start the server, tap again:
+it reads. Then the v1.416.0 checks (b)-(e) still owed.
+
+## Out of scope
+
+Any change to synthesis, caps, scrubbing, the cache key; a voice picker; the iOS app.
+
+## Evidence (the builder fills this)
+
+- W1 red run on the old code (verbatim):
+- W1 green + mutants:
+- Suites (counts, both Nodes):
+- Gate verdicts:
