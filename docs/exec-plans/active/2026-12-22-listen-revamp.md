@@ -206,3 +206,6 @@ iOS app (no build needed).
   c87022fb. Probe after W3b: follow 14/14 and bar 12/12 in Chromium and in WebKit. (Run as `both` it first
   failed 3 checks in WebKit, every time: the second engine reopened the book where the first had left it, in another chapter;
   the probe assumed chapter one. One library per engine now.) No visual scene: the harness has no voice engine (ROADMAP Planned).
+- Full suite before the gate: Node 24.20.0 @7f2a693a: 13761 pass, 1 fail, 36 skipped (the pinned route count: the two R11
+  routes; raised 323 -> 325 with its reason, both routes already in the enforcement tests), that file then 3/3 on Node 24.
+  Node 22.23.1 with the count raised: 13762 pass, 0 fail, 36 skipped.
