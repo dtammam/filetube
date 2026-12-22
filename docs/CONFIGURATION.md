@@ -251,7 +251,7 @@ engines.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `FILETUBE_TTS_ENGINE` | `espeak-ng` *(image)* / `piper` *(code)* | Which engine to use: `piper` or `espeak-ng`. The Docker image defaults to the bundled `espeak-ng`; set `piper` (with a model below) to upgrade. |
+| `FILETUBE_TTS_ENGINE` | `espeak-ng` *(image)* / `piper` *(code)* | Which engine to use: `piper`, `espeak-ng` or `openai` (your own TTS server, below). The Docker image defaults to the bundled `espeak-ng`; set `piper` (with a model below) to upgrade. |
 | `FILETUBE_TTS_PIPER_BIN` | `piper` | Path to the `piper` binary (PATH-resolved by default). |
 | `FILETUBE_TTS_PIPER_MODEL` | unset | Path (inside the container) to a Piper `.onnx` voice model. **Required** for Piper to activate. |
 | `FILETUBE_TTS_PIPER_CONFIG` | `<model>.json` | Path to the model's config JSON. Defaults to piper's own `<model>.onnx.json` convention. |
@@ -263,6 +263,64 @@ engines.
 > `piper` default), add `-e FILETUBE_TTS_ENGINE=piper` - the image now defaults
 > to the bundled `espeak-ng`, so without that flag your Piper model is ignored
 > and you'd hear the robotic voice instead.
+
+### Your own TTS server (an OpenAI-compatible engine)
+
+If you already run a speech server that speaks the OpenAI-style API
+(`POST <url>/audio/speech`) - [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI),
+Speaches, openedai-speech, LocalAI, or OpenAI itself - FileTube can read books
+in its voice instead. Set `FILETUBE_TTS_ENGINE=openai` and point it at the server:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `FILETUBE_TTS_OPENAI_URL` | unset | The server's base URL **including `/v1`**, e.g. `http://kokoro:8880/v1`. **Required.** Must be `http://` or `https://`, with no `user:pass@`, `?` or `#` in it. |
+| `FILETUBE_TTS_OPENAI_VOICE` | unset | The voice name the server knows, e.g. `af_heart` (Kokoro) or `alloy` (OpenAI). **Required** - there is no default. |
+| `FILETUBE_TTS_OPENAI_MODEL` | `tts-1` | The model name sent with each request (Kokoro accepts `kokoro` or `tts-1`). |
+| `FILETUBE_TTS_OPENAI_KEY` | unset | An API key, sent as `Authorization: Bearer <key>`. Leave unset for a local server with no key. It is never written to the logs, the Stats page or any API response. |
+
+At startup FileTube checks once that the server answers (any HTTP reply within
+5 seconds counts) and logs one line: `TTS engine 'openai' at <host> is reachable`
+or `... is unreachable (<reason>)`. If it is unreachable the Listen button stays
+off until the next restart. If the server goes down later, the chapter you ask
+for shows as failed in the reader; ask again once the server is back. Each
+paragraph's request gives up after 2 minutes, and a reply over 64 MB for one
+paragraph is refused (an error reply is read only up to its first 4 KB).
+Stats > About shows the engine as "OpenAI-compatible server".
+
+A Kokoro-FastAPI example, next to FileTube in the same compose file:
+
+```yaml
+services:
+  kokoro:
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:latest
+    restart: unless-stopped
+  filetube:
+    # ... your existing FileTube service ...
+    environment:
+      FILETUBE_TTS_ENGINE: openai
+      FILETUBE_TTS_OPENAI_URL: http://kokoro:8880/v1
+      FILETUBE_TTS_OPENAI_MODEL: kokoro
+      FILETUBE_TTS_OPENAI_VOICE: af_heart
+```
+
+The cached audio is keyed by the engine, model, voice and speaking rate, so
+changing the voice (and restarting) narrates chapters afresh in the new voice,
+while moving the server to a new address keeps everything already narrated. The
+URL is your own configuration, so FileTube calls whatever address you give it;
+it never follows a redirect from the server.
+
+Good to know:
+
+- The text of every chapter that is narrated is sent to that server. With a
+  server on your own network it never leaves your network; with OpenAI itself it
+  goes to OpenAI, and each narrated chapter is billed to your key. Anyone who can
+  open a book in FileTube can ask for its chapters to be narrated.
+- OpenAI itself accepts at most 4096 characters per request, so a single
+  paragraph longer than that makes its chapter fail there. Kokoro-FastAPI has no
+  such limit in practice.
+- The key is removed from any error text the server sends back before it is
+  logged, but only in the form it was sent; a server that echoed it back encoded
+  some other way (base64, for example) could still put it in the log.
 
 Synthesized chapter audio is cached under `<DATA_DIR>/tts-cache/`. There is no
 automatic size/age eviction yet (it's cleared by "Clear cache now" in Settings

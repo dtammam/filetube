@@ -18,6 +18,13 @@ services:
       # FILETUBE_YTDLP_POLL_MINUTES: 60
       # FILETUBE_YTDLP_DOWNLOAD_DIR: /app/data/ytdlp-downloads
       # FILETUBE_YTDLP_MAX_VIDEOS: 25
+      # Optional: read books aloud through your own OpenAI-compatible TTS server
+      # (e.g. Kokoro-FastAPI). See docs/CONFIGURATION.md "Your own TTS server".
+      # FILETUBE_TTS_ENGINE: openai
+      # FILETUBE_TTS_OPENAI_URL: http://kokoro:8880/v1
+      # FILETUBE_TTS_OPENAI_MODEL: kokoro
+      # FILETUBE_TTS_OPENAI_VOICE: af_heart
+      # FILETUBE_TTS_OPENAI_KEY: ""   # only if your server needs one
     volumes:
       # Persists the SQLite database (filetube.db), configuration, thumbnails,
       # and per-instance secrets
