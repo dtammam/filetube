@@ -18,6 +18,8 @@ ROADMAP.md Planned > Bugs). Tracker row #284 points here for its open check (the
 - [ ] v1.417.0 - (i) The same in the PWA and in Safari.
 - [ ] v1.417.0 - (j) After a voice change: More > Re-record narration, confirm, Listen: the new voice (a chapter heard in the last 10 minutes changes after that). Another book keeps its audio.
 - [ ] v1.417.0 - (k) Settings > Scan & cache > Clear narration audio: every book is recorded again at its next Listen; videos already converted still start at once.
+- [ ] v1.417.0 - (l) Lock the phone a minute before a chapter's end: the next chapter starts by itself behind the lock screen, and the page is there when you unlock.
+- [ ] v1.417.0 - (m) On the desktop (two pages): tap a paragraph on the left page, then on the right one: the voice goes to each. The arrow keys turn pages and do not skip the audio.
 
 ## TTS server button (v1.416.1)
 

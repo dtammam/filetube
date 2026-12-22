@@ -7330,12 +7330,15 @@ if (typeof module !== 'undefined' && module.exports) {
     if (nativeActive()) return; // v1.397.0: native ends items and advances the queue itself (the proxy never fires 'ended')
     var backgrounded = !!(opts && opts.backgrounded);
     // v1.417.0: "End of chapter" stops here - nothing replays, resets or advances.
-    if (sleepTimer && sleepTimer.choice === 'end' && sleepTimer.scope === sleepScope()) {
+    // So does a timer that ran out, even when the chapter ended inside its fade.
+    if (sleepFade || (sleepTimer && sleepTimer.scope === sleepScope() && (sleepTimer.choice === 'end' || Date.now() >= sleepTimer.at))) {
       clearSleepTimer();
+      endSleepFade();
       clearProgressInterval();
       setPlaybackState('paused');
       return;
     }
+    sleepBetween = Boolean(sleepTimer);
     // v1.41.12: an armed CHAPTER loop outranks everything below -- including
     // the whole-item loop toggle and autoplay-next (looping one album track
     // must never reset progress to 0, replay the whole item, or advance).
@@ -7839,10 +7842,17 @@ if (typeof module !== 'undefined' && module.exports) {
   var SLEEP_FADE_MS = 3000;
   var sleepTimer = null; // { choice, at (ms, or null for 'end'), scope, timeout }
   var sleepFade = null;  // { from, last, startedAt, interval }
+  // The item ended by itself and the next chapter is on its way (it may still have to be made): a timer that runs out in
+  // that gap has stopped nothing yet, so it stays and stops the next chapter as it starts. A pause by hand uses it up.
+  var sleepBetween = false;
+  var sleepStoppedAt = -Infinity; // a chapter's start is several play() calls (the load's own, then the reader's): one stop holds them all
+  var SLEEP_START_MS = 1000;
+  var SLEEP_BETWEEN_MAX_MS = 5 * 60000; // a play long after the gap is somebody asking for sound: the timer is spent
   function sleepScope() { return (currentData && currentData.readerHref) || null; }
   function clearSleepTimer() {
     if (sleepTimer && sleepTimer.timeout) clearTimeout(sleepTimer.timeout);
     sleepTimer = null;
+    sleepBetween = false;
   }
   // The volume goes back to where the fade found it, unless it was moved by hand meanwhile.
   function endSleepFade() {
@@ -7865,18 +7875,33 @@ if (typeof module !== 'undefined' && module.exports) {
   // Heard from the timeout AND from every timeupdate: a locked phone may hold a page's timers back while its sound plays.
   function checkSleepTimer() {
     if (!sleepTimer || sleepTimer.at === null || Date.now() < sleepTimer.at) return;
-    clearSleepTimer();
     var el = activeMediaElement();
+    if (sleepBetween && (!el || el.paused)) return;
+    clearSleepTimer();
     if (!el || el.paused) return;
     if (!volumeSettable || el !== mediaPlayer) { pauseActiveMedia(); return; } // iOS: a page cannot set the volume
     sleepFade = { from: mediaPlayer.volume, last: mediaPlayer.volume, startedAt: Date.now(), interval: setInterval(stepSleepFade, 100) };
+  }
+  function sleepOnPlay() {
+    if (Date.now() - sleepStoppedAt < SLEEP_START_MS) { pauseActiveMedia(); return; }
+    if (!sleepBetween) return;
+    sleepBetween = false;
+    var late = sleepTimer && sleepTimer.at !== null ? Date.now() - sleepTimer.at : -1;
+    if (late < 0) return;
+    clearSleepTimer();
+    if (late < SLEEP_BETWEEN_MAX_MS) { sleepStoppedAt = Date.now(); pauseActiveMedia(); }
   }
   function stepSleepFade() {
     if (!sleepFade) return;
     var k = (Date.now() - sleepFade.startedAt) / SLEEP_FADE_MS;
     var byHand = Math.abs(mediaPlayer.volume - sleepFade.last) >= 0.02;
-    if (mediaPlayer.paused) { endSleepFade(); return; }
-    if (k >= 1 || byHand) { pauseActiveMedia(); endSleepFade(); return; }
+    if (mediaPlayer.paused) { if (!mediaPlayer.ended) endSleepFade(); return; } // ended: its own cascade stops the book
+    if (k >= 1 || byHand) {
+      pauseActiveMedia();
+      endSleepFade();
+      if (byHand) { updateVolumeUI(); persistVolume(mediaPlayer.volume, mediaPlayer.muted); } // the reader's own choice, kept
+      return;
+    }
     mediaPlayer.volume = Math.max(0, sleepFade.from * (1 - k));
     sleepFade.last = mediaPlayer.volume;
   }
@@ -8532,6 +8557,7 @@ if (typeof module !== 'undefined' && module.exports) {
     });
     mediaPlayer.addEventListener('timeupdate', function () { updatePositionState(false); });
     mediaPlayer.addEventListener('timeupdate', checkSleepTimer); // v1.417.0
+    mediaPlayer.addEventListener('play', sleepOnPlay);
     // v1.121 (Dean, lock-blip tuning): position pre-sync -- throttled off
     // timeupdate (>=10s between syncs; timeupdate only fires while playing, so
     // a paused player never syncs), plus an immediate re-sync on a REAL user
@@ -10091,6 +10117,8 @@ if (typeof module !== 'undefined' && module.exports) {
       if (typeof window !== 'undefined' && typeof window.isShortcutsModalOpen === 'function'
         && window.isShortcutsModalOpen()) return;
       if (awaitingTranscode) return;
+      // v1.417.0 (tech-debt #58): in the open reader the arrows turn the page (read.js) - they never seek the book too.
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && sleepScope() && String(currentId).indexOf('booktts:') === 0) return;
       // v1.41.11 (Dean): the switch below mirrors the reference site's core shortcut
       // set. Arrow seeks moved from SKIP_SECONDS (15s) to the reference site's 5s --
       // J/L take over the "big" step at 10s; double-tap seek and the lock-screen

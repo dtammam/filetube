@@ -463,9 +463,14 @@
 ### Features
 
 - [ ] **Read-along follow-ups (v1.417.0)** _(2026-12-22)_: (1) word-by-word highlight: needs word timing from the TTS server
-  (the paragraph is the unit today); (2) leave the reader while it reads and come back: the voice plays on in the dock, but
-  the reader does not pick the highlight up again until Listen is tapped; (3) a visual scene for the listening bar needs a
-  voice engine in the visual harness (scripts/read-along-probe.js `bar` measures it meanwhile).
+  (the paragraph is the unit today); (2) leave the reader while it reads: the voice plays on in the mini player to the
+  chapter's end and stops there (the next chapter is the reader's to start), and on coming back the highlight returns only when
+  Listen is tapped; (3) a visual scene for the listening bar needs a
+  voice engine in the visual harness (scripts/read-along-probe.js `bar` measures it meanwhile); (4) pre-existing, security-brief S2: the chapter's click backstop reads `n.hasAttribute` before it
+  cancels, so a form control named `hasAttribute` around a link defeats it (scripts stay blocked): use the prototype's method;
+  (5) `GET /api/books/:id/tts/:spineIndex/status` has no visibility check (it answers recorded or not for a known id);
+  (6) unbound rules left from the adversary's S6: one jump per paragraph, a tap that only drops a selection, the iOS
+  selection long press.
 - [ ] **TTS server follow-ups (v1.416.0)** _(2026-12-22)_: (1) a voice picker in Settings fed by the server's voice list
   (Kokoro: `GET /v1/audio/voices`), replacing the env-only voice; (2) split a paragraph over 4096 characters into
   several requests and join the WAVs, so a long paragraph does not fail its chapter on OpenAI itself; (3) gate r2
@@ -1034,7 +1039,7 @@ Kept verbatim for the record - the full release story lives in Shipped below.
   when it runs over the foot. A page moved by hand suspends that behind "Back to the voice". Tap a paragraph: the voice goes
   there. Long press while nothing is read: "Read from here".
 - The now-playing bar is a listening bar: chapter, time left, previous / next paragraph, speed, sleep timer. A chapter's end
-  goes on to the next chapter even with a song's Loop left on.
+  goes on to the next chapter even with a song's Loop left on, past a chapter that is only pictures.
 - Re-record narration (one book) and Settings > Clear narration audio (all), one purge shared with the cache clear; a chapter
   served in the last 10 minutes is spared and made again at its first Listen after that.
 - Measured (scripts/read-along-probe.js, Chromium and WebKit): 0 blank frames on a followed turn or jump; the tint moves no

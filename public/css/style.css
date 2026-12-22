@@ -8120,8 +8120,10 @@ body[data-view="home"] .modern-select { display: inline-flex; }
     .pt-rig.is-top { z-index: var(--reader-z-top); pointer-events: auto; }
     .pt-rig--clip { overflow: hidden; }
     .pt-slot { overflow: hidden; }
-    .pt-mask { position: absolute; left: 0; top: 0; width: var(--pt-mb); height: var(--pt-mb); overflow: hidden; transform-origin: 0 0; will-change: transform; }
+    .pt-mask { position: absolute; left: 0; top: 0; width: var(--pt-mb); height: var(--pt-mb); overflow: hidden; transform-origin: 0 0; will-change: transform; pointer-events: none; }
     .pt-inner { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }
+    /* the mask is bigger than its page and lies over the other one in a two-page view: only the page in it takes a press */
+    .pt-rig.is-top .pt-inner:not(.pt-inner--back) { pointer-events: auto; }
     /* the leaf's back: painted ahead and faded in (never hidden), and never a hit target - a press goes to
        the page under it (and a turn in flight is caught there) */
     .pt-inner--back { will-change: transform, opacity; pointer-events: none; opacity: 0; }

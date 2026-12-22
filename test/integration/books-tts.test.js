@@ -32,7 +32,9 @@ process.stdin.on('end', () => {
   buf.write('fmt ', 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
   buf.writeUInt32LE(sampleRate, 24); buf.writeUInt32LE(sampleRate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
   buf.write('data', 36); buf.writeUInt32LE(dataSize, 40);
-  fs.writeFileSync(out, buf); process.exit(0);
+  fs.appendFileSync(__dirname + '/LOG', text.trim() + '\\n');
+  const go = () => { if (text.includes('One.') && fs.existsSync(__dirname + '/HOLD')) { setTimeout(go, 20); return; } fs.writeFileSync(out, buf); process.exit(0); };
+  go();
 });
 `, { mode: 0o755 });
 fs.writeFileSync(path.join(binDir, 'ffmpeg'), `#!/bin/bash
@@ -195,6 +197,7 @@ test('an image-only chapter (no speakable text) settles to "failed", never stuck
   await fetch(`${base}/book/${bookId}/tts/3/ensure`, { method: 'POST' });
   const status = await pollStatus(3, 'ready'); // pollStatus returns on ready OR failed
   assert.strictEqual(status.status, 'failed', 'a chapter with nothing to speak must end failed, not hang in processing');
+  assert.strictEqual(status.durationSec, 0, 'and says there is nothing to read (the reader goes past it), unlike an engine failure');
 });
 
 test('T12: boot reconcile clears a stale "processing" and a file-less "ready", keeps a valid ready', async () => {
@@ -299,6 +302,10 @@ test('R11: a chapter being streamed is spared, keeps its row, and is made again 
   try { await fetch(`${base}/book/${a}/tts/0/ensure`, { method: 'POST' }); } finally { Date.now = realNow; }
   await narrationReady(a, 0);
   assert.notStrictEqual(fs.readFileSync(filesOf(k0)[0], 'utf8'), 'OLD VOICE', 'made again');
+  fs.writeFileSync(filesOf(k0)[0], 'NEW VOICE');
+  Date.now = () => realNow() + 30 * 60 * 1000;
+  try { await narrationReady(a, 0); } finally { Date.now = realNow; }
+  assert.strictEqual(fs.readFileSync(filesOf(k0)[0], 'utf8'), 'NEW VOICE', 'once: the next idle Listen keeps it');
 });
 
 test('R11: Clear narration audio empties the narration of every book and leaves transcodes alone', async () => {
@@ -308,6 +315,8 @@ test('R11: Clear narration audio empties the narration of every book and leaves 
   fs.mkdirSync(transcodes, { recursive: true });
   const kept = ['aaaa.mp4', 'bbbb.m4a'].map((n) => path.join(transcodes, n));
   for (const p of kept) fs.writeFileSync(p, 'transcode');
+  const temps = ['.tmp-work', 'k.tmp.m4a', 'k.blocks.json.tmp'].map((n) => path.join(cacheDirOf(), n));
+  for (const p of temps) fs.writeFileSync(p, 'the worker is writing this');
   const size = async () => (await (await fetch(`${base}/api/cache/size`)).json());
   const before = await size();
   const res = await fetch(`${base}/api/cache/clear-narration`, { method: 'POST' });
@@ -315,8 +324,53 @@ test('R11: Clear narration audio empties the narration of every book and leaves 
   assert.ok(!onDisk(ka) && !onDisk(kb));
   assert.ok(kept.every((p) => fs.existsSync(p)), 'no transcode was touched');
   assert.ok(JSON.stringify(before).length > 2, 'the size read still answers');
-  for (const p of kept) fs.unlinkSync(p);
+  assert.ok(temps.every((p) => fs.existsSync(p)), 'nor a file the worker is writing');
+  for (const p of [...kept, ...temps]) fs.unlinkSync(p);
 });
+
+test('R11: Clear narration audio re-makes a chapter it had to spare, too', async () => {
+  const [a] = await twoBooks('spareall');
+  const k = await narrationReady(a, 0);
+  await fetch(`${base}/book/${a}/tts/0`);
+  const out = await (await fetch(`${base}/api/cache/clear-narration`, { method: 'POST' })).json();
+  assert.ok(out.kept >= 1);
+  fs.writeFileSync(filesOf(k)[0], 'OLD VOICE');
+  const realNow = Date.now;
+  Date.now = () => realNow() + 11 * 60 * 1000;
+  try { await narrationReady(a, 0); } finally { Date.now = realNow; }
+  assert.notStrictEqual(fs.readFileSync(filesOf(k)[0], 'utf8'), 'OLD VOICE');
+});
+
+test('R11: files with no status row (a database restored without them) go with the book too', async () => {
+  const [a] = await twoBooks('norow');
+  const k = await narrationReady(a, 0); await narrationReady(a, 1);
+  await updateDatabase(() => booksDb.mutate((db) => { delete booksStore.ensureBooks(db).audio[a]; return true; }));
+  await fetch(`${base}/api/books/${a}/narration`, { method: 'DELETE' });
+  assert.ok(!onDisk(k));
+});
+
+// The stub engine holds while HOLD exists, and records every text it is given.
+for (const scope of ['book', 'all', 'other book']) {
+  test(`R11: a clear while a chapter is being recorded (${scope})`, async () => {
+    const [a, b] = await twoBooks(`mid${scope.replace(' ', '')}`);
+    const hold = path.join(binDir, 'HOLD'); const log = path.join(binDir, 'LOG');
+    fs.rmSync(log, { force: true }); fs.writeFileSync(hold, '');
+    await fetch(`${base}/book/${a}/tts/0/ensure`, { method: 'POST' });
+    const spoken = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter((t) => /One\./.test(t)).length : 0);
+    try {
+      for (let i = 0; i < 200 && !spoken(); i++) await new Promise((r) => setTimeout(r, 20));
+      assert.strictEqual(spoken(), 1, 'recording');
+      const url = scope === 'all' ? [`${base}/api/cache/clear-narration`, 'POST'] : [`${base}/api/books/${scope === 'book' ? a : b}/narration`, 'DELETE'];
+      assert.strictEqual((await fetch(url[0], { method: url[1] })).status, 200);
+    } finally { fs.rmSync(hold); }
+    for (let i = 0; i < 200; i++) {
+      if ((await (await fetch(`${base}/api/books/${a}/tts/0/status`)).json()).status === 'ready') break;
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    assert.ok(onDisk(booksDb.read().audio[a]['0'].key));
+    assert.strictEqual(spoken(), scope === 'other book' ? 1 : 2, 'what was half recorded in the old voice is thrown away');
+  });
+}
 
 test('R11: an unknown book is 404', async () => {
   assert.strictEqual((await fetch(`${base}/api/books/nope/narration`, { method: 'DELETE' })).status, 404);

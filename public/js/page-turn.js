@@ -189,7 +189,8 @@ function ptStackCounts(fraction, spread) {
 //   source          the page-viewer source (see the header)
 //   shadeTheme()    the reading theme's name (paper / sepia / night)
 //   reducedMotion() true when the reader asked for less motion (P5: instant turns)
-//   onPlace(viewer, by)  a turn landed or a jump settled: viewer shows the new base page (read.js saves its place).
+//   onPlace(viewer, by)  a turn landed, a jump settled, or the voice's turn was caught and put back: viewer shows the
+//                   base page (read.js saves its place).
 //                   by: 'user' (a drag, a tap, a key), 'follow' (the voice turned it, v1.417.0) or 'jump'
 //   fraction()      the book's fraction read, for the page-edge stacks
 function createPageTurn(opts) {
@@ -442,7 +443,14 @@ function createPageTurn(opts) {
     renderRig(s.landed, 0, 0);
     pointRig(s.landed);
   }
-  function done(to) { if (to === 1) land(); else { T = null; stamp(); } }
+  function done(to) {
+    if (to === 1) { land(); return; }
+    const taken = T.taken;
+    T = null;
+    stamp();
+    // The voice's own turn, caught and put back: the page stays, and it stays by the reader's hand.
+    if (taken && opts.onPlace) opts.onPlace(current, 'user');
+  }
 
   function settle(to, v0) {
     const t = T;
@@ -528,6 +536,7 @@ function createPageTurn(opts) {
     if (T && T.raf) {
       // Catch a page in flight: it stops under the finger and follows it from there.
       caf(T.raf); T.raf = 0;
+      if (T.by === 'follow') T.taken = true;
       T.by = 'user'; // a page the voice was turning is the reader's once it is caught
       Object.assign(d, { started: true, caught: true, dir: T.dir, p0: T.p, dy0: T.dy, animTo: T.animTo });
     } else if (T) return;

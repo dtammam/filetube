@@ -4,9 +4,9 @@ harness: v2 · full
 branch: feat/v1.417.0-listen-follow-along
 anchor: outcome
 status: Building
-next: W4 tests + docs, then the release 1 gate
+next: release 1 gate round 2, then release v1.417.0
 design: Dean, 2026-12-22 (intake: "pages turn in alignment with the text being played", "pick a line on the page", "a revamp", "not a super premium experience"); Root rulings below
-gate: not run
+gate: release 1 r1 CHANGES_REQUESTED (13 warnings, all fixed), r2 running
 builder: smart
 ---
 
@@ -169,6 +169,8 @@ voice. (h) Chapter end continues on the next chapter's page. (i) The same in the
 (j) After a voice change: More > Re-record narration, confirm, Listen: the new voice (a chapter heard in the last 10 minutes
 follows after that). Another book keeps its audio. (k) Settings > Scan & cache > Clear narration audio: every book is recorded
 again at its next Listen; videos already converted still start at once.
+(l) Lock the phone a minute before a chapter's end: the next chapter starts behind the lock screen. (m) Desktop, two pages:
+a tap on either page takes the voice there; the arrow keys turn pages and do not skip the audio.
 Listen no wait (v1.418.0): (a) Mid-chapter Listen speaks within ~3 s. (b) It plays through the whole chapter with no
 audible gap (note any). (c) Lock screen controls work across the parts. (d) Tap far ahead before it is made: a short wait,
 then it plays from there.
@@ -209,3 +211,18 @@ iOS app (no build needed).
 - Full suite before the gate: Node 24.20.0 @7f2a693a: 13761 pass, 1 fail, 36 skipped (the pinned route count: the two R11
   routes; raised 323 -> 325 with its reason, both routes already in the enforcement tests), that file then 3/3 on Node 24.
   Node 22.23.1 with the count raised: 13762 pass, 0 fail, 36 skipped.
+- Gate: APPROVED r1 @d6f064aee4e68717df1d6fedfe76dac577340123 - security-brief. 0 CRITICAL, 0 WARNING, 4 SUGGESTION: permission before visibility before any key, hidden = absent 404, purge confined to TTS_CACHE_DIR names, no key exposure, no book text in markup or styles (code reading only; nothing was run).
+- Gate: CHANGES_REQUESTED r1 @d6f064aee4e68717df1d6fedfe76dac577340123 - qa. 0 CRITICAL, 6 WARNING, 5 SUGGESTION: the sleep timer is lost when it runs out between chapters or its fade meets a chapter's end; a page turned while a chapter prepares is yanked back; an image-only chapter stops the book for good; a tap on a wordless last block ends the chapter; leaving for another book during the wait starts that book; desktop arrows turn the page and move the voice 5 s.
+- Gate: CHANGES_REQUESTED r1 @d6f064aee4e68717df1d6fedfe76dac577340123 - adversary. 0 CRITICAL, 7 WARNING, 6 SUGGESTION: no purge reached another book, a transcode or a user file; but a clear during a synthesis keeps an old-voice chapter as ready, the sleep timer is lost between chapters and in a fade, a stale Listen starts in another reader view (audible, no controls), a paragraph tap is dead on one page of the two-page view, a caught follow turn is turned again, an image-only chapter stops the book, and 23 of 33 seat mutants survive (Settings' re-record-later, the re-record flag, the temp skip).
+- Gate r1 fixes (release 1), each with a test that was missing:
+  - Sleep timer (qa W1, adversary W2): one that runs out between chapters stays and stops the next chapter as it starts; one
+    that runs out unheard, or whose fade meets the chapter's end, stops the book there. A pause by hand uses it up.
+  - A chapter being prepared (qa W2 / W5, adversary W3): it is one token (`listenBusy`); leaving the reader or Re-record drops
+    it and every step checks it, and a page moved meanwhile suspends following for the chapter that is coming.
+  - A picture-only chapter (qa W3, adversary W6): its `failed` row has durationSec 0 and a chapter change goes past it; an
+    engine failure still stops there. A tap on a wordless closing block (qa W4) goes to the last spoken paragraph.
+  - Arrow keys (qa W6, tech-debt #58, closed): they turn a book's pages and no longer seek it.
+  - A clear while a chapter is being recorded (adversary W1): that recording is thrown away and started again.
+  - Two-page taps (adversary W4): the turning mask took the press over one page; probe mode `spread` (real mouse, Chromium and
+    WebKit 7/7; the old CSS fails it). A caught voice turn put back (adversary W5) suspends following.
+  - Unbound tests (adversary W7): the four named mutants now go red. Security S1, S3 and S4 taken; S2 is older, ROADMAP.

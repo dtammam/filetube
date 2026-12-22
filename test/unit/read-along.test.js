@@ -127,3 +127,12 @@ test('the bar\'s words: time left honours the speed; the chapter label comes fro
   assert.strictEqual(ra.raChapterLabel([], 5, 10), 'Section 6 of 10');
   assert.strictEqual(ra.raChapterLabel(null, 5, null), 'Section 6');
 });
+
+test('raSeekTarget: a block after the last spoken one never lands on the end of the audio', () => {
+  const spoken = [{ blockIndex: 0, startSec: 0 }, { blockIndex: 1, startSec: 12 }];
+  assert.strictEqual(ra.raSeekTarget(spoken, 33), 12);
+  assert.strictEqual(ra.raSeekTarget(spoken, 5), 5);
+  assert.strictEqual(ra.raSeekTarget([], 5), 5);
+  assert.strictEqual(ra.raSeekTarget(null, 5), 5);
+  assert.strictEqual(ra.raSeekTarget(spoken, null), null);
+});

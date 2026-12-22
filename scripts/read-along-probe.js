@@ -274,6 +274,44 @@ const MODES = {
     check('no page errors', r.errors.length === 0, r.errors);
     await r.browser.close();
   },
+  // The two-page view, with a real mouse: a paragraph on either page takes the voice (also after a turn), both pages count
+  // as visible, and past them one ordinary turn. The voice's own turn, caught and put back, stays put.
+  async spread(env, engine) {
+    const r = await openReader(env, engine, { viewport: { width: 1280, height: 800 }, mobile: false, touch: false }); const { page } = r;
+    await listen(page);
+    await settle(page, 1500);
+    const side = (want) => page.evaluate((w) => {
+      const pane = document.getElementById('reader-pane').getBoundingClientRect(); const mid = pane.left + pane.width / 2;
+      for (let y = pane.top + 60; y < pane.bottom - 60; y += 8) {
+        const x = w === 'left' ? mid - 180 : mid + 180;
+        const f = document.elementFromPoint(x, y);
+        if (!f || f.tagName !== 'IFRAME') return { x, y, covered: f && f.className };
+        const b = f.getBoundingClientRect(); const p = f.contentDocument.elementFromPoint(x - b.left, y - b.top);
+        const node = p && p.closest('p'); if (!node || node.hasAttribute('data-ft-spoken')) continue;
+        const box = f.closest('.epub-container'); const starts = Math.floor((node.getClientRects()[0].left + 1) / box.clientWidth) === Math.round(box.scrollLeft / box.clientWidth);
+        if (starts) return { x, y, text: node.textContent.slice(0, 40), chapter: (f.contentDocument.querySelector('h1') || {}).textContent }; // begins on this page
+      }
+      return null;
+    }, want);
+    const markedText = () => page.evaluate(() => { for (const f of document.querySelectorAll('.pt-page iframe')) { const m = f.contentDocument.querySelector('[data-ft-spoken]'); if (m) return m.textContent.slice(0, 40); } return null; });
+    const place = () => page.evaluate(() => document.getElementById('reader-pane').dataset.ptPlace);
+    const clock = () => page.evaluate(() => document.getElementById('media-player').currentTime);
+    check('two pages', await page.evaluate(() => document.querySelector('.pt-desk').classList.contains('is-spread')));
+    for (const when of ['at the start', 'after a turn']) {
+      if (when === 'after a turn') { await page.keyboard.press('ArrowRight'); await settle(page, 1200); }
+      for (const w of ['right', 'left']) {
+        const at = await side(w); const before = await place(); const was = await clock();
+        if (at && at.text) { await page.mouse.click(at.x, at.y); await page.waitForTimeout(500); }
+        const got = await markedText();
+        if (at && at.text && at.chapter !== CHAPTER_TITLES[0]) check(`a tap in a chapter that is not being read moves nothing (${w} page, ${when})`, Math.abs(await clock() - was) < 3 && await place() === before, { at });
+        else check(`a tap on the ${w} page takes the voice there, ${when}`, Boolean(at && at.text && got === at.text) && await place() === before, { at, got });
+      }
+    }
+    const t0 = await clock(); await page.keyboard.press('ArrowLeft'); await settle(page, 1200);
+    check('an arrow key turns the page and leaves the clock alone', Math.abs(await clock() - t0) < 4 && await clock() >= t0, { t0, now: await clock() });
+    check('no page errors', r.errors.length === 0, r.errors);
+    await r.browser.close();
+  },
 };
 
 async function main() {

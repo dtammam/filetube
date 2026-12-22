@@ -142,6 +142,14 @@ Rules for this section: [LESSONS-rules.md](LESSONS-rules.md#3-locks-censuses-and
   first test returned at once and missed it). Sibling, same wave: an engine state class on a node `paint()` rebuilds is re-added on
   every paint for EACH such class (`mms-hold` was, `mms-hold-dim` was not: every track change un-dimmed it). (v1.408.0 gate r1-r2; x1)
 
+- **"Is a view open?" is not "is it still MY view?": a late async step guarded by a module global passes once ANOTHER view has set
+  it.** v1.417.0's reader checked `if (!bookId) return` after the chapter poll; leave book A while it prepares, open book B, and
+  B's chapter started unasked in A's detached slot: sound with no controls (gate r1, both seats). Guard: one token per request
+  (`const job = {}; busy = job`), checked by identity after every await and dropped by destroy AND by every "stop"; state the user
+  can change during the wait (here: a page moved by hand) lives ON the token, not captured when the request began. Test by leaving
+  and REOPENING while the poll is held. Sibling, same wave: a stop condition (the sleep timer) that is cleared before it has
+  stopped anything is lost in every gap where nothing plays: clear it only by the act of stopping. (v1.417.0 gate r1; x1)
+
 Rules for this section: [LESSONS-rules.md](LESSONS-rules.md#4-spa-shell-client-lifecycle-and-async-ui-state).
 - **A deep link or remembered choice aimed at a page revealed LATER is dropped by a menu built before the reveal.** Guard: keep it as a pending key and apply it when its row appears (a click cancels it); test in the REAL boot order (wire first, reveal after), never reveal-then-wire, and set a pre-loaded `#hash` with `history.replaceState` (jsdom fires a `hashchange` a browser does not, which masks the bug). A reorganization that renames ids also needs the old -> new table tested BOTH ways against the real markup (v1.367.0).
 

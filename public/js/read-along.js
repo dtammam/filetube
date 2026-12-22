@@ -74,6 +74,13 @@ function raStartOf(timeline, blockIndex) {
   return best ? best.startSec : null;
 }
 
+// A block after the last spoken one (a closing picture, an empty paragraph) starts where the audio ends: sending the voice
+// there would end the chapter. It gets the last spoken paragraph instead.
+function raSeekTarget(spoken, sec) {
+  if (sec == null || !spoken || !spoken.length) return sec;
+  return Math.min(sec, spoken[spoken.length - 1].startSec);
+}
+
 function raPrevStart(spoken, t) {
   const i = raIndexAt(spoken, t);
   if (i < 0) return null;
@@ -129,7 +136,7 @@ function raChapterLabel(entries, spine, count) {
 
 const READ_ALONG = {
   RA_FOLLOW_GRACE_MS, RA_PREV_RESTART_SEC, RA_RATES, RA_SLEEP_CHOICES,
-  raTimeline, raSpoken, raIndexAt, raFraction, raStartOf, raPrevStart, raNextStart,
+  raTimeline, raSpoken, raIndexAt, raFraction, raStartOf, raSeekTarget, raPrevStart, raNextStart,
   raFollowState, raUserMoved, raResume, raFollowStep, raTimeLeftLabel, raRateLabel, raChapterLabel,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = READ_ALONG;

@@ -135,3 +135,78 @@ run('the lock screen keeps chapter previous / next, play / pause', async (mk) =>
   r.handlers.play(); assert.strictEqual(r.st.paused, false);
   r.handlers.pause(); assert.strictEqual(r.st.paused, true);
 });
+
+// ---- Gate round 1: the timer around a chapter's end.
+run('sleep timer that runs out while the next chapter is being made stops that chapter as it starts, once', async (mk) => {
+  const r = mk();
+  await r.player.play();
+  r.player.setSleepTimer('15');
+  r.st.now += 14 * 60000; r.end(); await settle();
+  assert.strictEqual(r.nav.next, 1);
+  r.st.now += 2 * 60000; r.fire('timeupdate');
+  assert.strictEqual(r.player.getSleepTimer(), 15, 'it has stopped nothing yet');
+  r.player.load('booktts:b:1', { ...CHAPTER }, { slot: r.slot });
+  r.player.play(); await settle();
+  assert.strictEqual(r.st.paused, true, 'the book does not read on all night');
+  assert.strictEqual(r.player.getSleepTimer(), 'off');
+  r.st.now += 1500;
+  r.player.play(); await settle();
+  assert.strictEqual(r.st.paused, false, 'asked again, it reads');
+});
+
+run('a play long after that gap is somebody asking for sound', async (mk) => {
+  const r = mk();
+  await r.player.play();
+  r.player.setSleepTimer('15');
+  r.st.now += 14 * 60000; r.end(); await settle();
+  r.st.now += 8 * 3600000;
+  r.player.play(); await settle();
+  assert.strictEqual(r.st.paused, false);
+  assert.strictEqual(r.player.getSleepTimer(), 'off');
+});
+
+run('a chapter that ends inside the sleep fade does not go on; the volume comes back', async (mk) => {
+  const r = mk();
+  r.player.setVolume(0.8);
+  await r.player.play();
+  r.player.setSleepTimer('15');
+  r.st.now += 15 * 60000; r.fire('timeupdate');
+  r.st.now += 1500; r.ticks();
+  assert.ok(r.st.volume < 0.6);
+  r.end(); await settle();
+  assert.strictEqual(r.nav.next, 0);
+  assert.strictEqual(r.st.volume, 0.8);
+  assert.strictEqual(r.player.getSleepTimer(), 'off');
+});
+
+run('a timer that ran out unheard (a held-back page) stops at the chapter\'s end', async (mk) => {
+  const r = mk();
+  await r.player.play();
+  r.player.setSleepTimer('15');
+  r.st.now += 16 * 60000; r.end(); await settle();
+  assert.strictEqual(r.nav.next, 0);
+});
+
+run('a pause by hand uses the timer up; a volume moved in the fade stops it and is kept', async (mk) => {
+  const r = mk();
+  await r.player.play();
+  r.player.setSleepTimer('15');
+  r.player.pause(); r.st.now += 16 * 60000; r.fire('timeupdate');
+  assert.strictEqual(r.player.getSleepTimer(), 'off');
+  await r.player.play();
+  r.player.setSleepTimer('15');
+  r.st.now += 15 * 60000; r.fire('timeupdate');
+  r.el.volume = 0.3; r.ticks();
+  assert.deepStrictEqual([r.st.paused, r.st.volume, r.w.localStorage.getItem('ft-volume')], [true, 0.3, '0.3']);
+});
+
+run('the arrow keys never seek a book (they turn its pages); they still seek a song', async (mk) => {
+  const key = (r, k) => r.w.document.dispatchEvent(new r.w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const r = mk();
+  r.st.time = 20; key(r, 'ArrowRight'); key(r, 'ArrowLeft'); key(r, 'ArrowLeft');
+  assert.strictEqual(r.st.time, 20);
+  const s = mk({ data: { type: 'audio', title: 'S', streamSrc: '/video/s' } });
+  s.player.load('song', { type: 'audio', title: 'S', streamSrc: '/video/s' }, { slot: s.slot });
+  s.st.time = 20; key(s, 'ArrowRight');
+  assert.strictEqual(s.st.time, 25);
+});

@@ -18,7 +18,7 @@ const W = 400;
 const HTML = fs.readFileSync(path.join(__dirname, '../../public/read.html'), 'utf8');
 const CH = [
   '<h1 data-page="0">Alpha</h1><p data-page="0" id="a1">First paragraph.</p><blockquote><p data-page="0" id="a2">A quoted line.</p></blockquote><p data-page="0,1" id="a3">This one runs over the foot of the page and ends on the next.</p><p data-page="1" id="a4">With a <a href="c1.xhtml">link</a> inside.</p><p data-page="3" id="a5">Three pages on.</p>',
-  '<h1 data-page="0">Beta</h1><p data-page="0" id="b1">Second chapter.</p><p data-page="1" id="b2">Its next page.</p>',
+  '<h1 data-page="0">Beta</h1><p data-page="0" id="b1">Second chapter.</p><p data-page="1" id="b2">Its next page.</p><figure data-page="1" id="b3"></figure>',
 ];
 const PAGES = [4, 2];
 const timing = (html) => { let t = 0; const blocks = chunkChapter(html).map((b) => { const o = { blockIndex: b.blockIndex, startSec: t }; t += b.text.length; return o; }); return { blocks, duration: t }; };
@@ -42,18 +42,18 @@ async function until(fn, what, ms = 4000) {
   for (;;) { if (fn()) return; if (Date.now() > end) throw new Error('never: ' + what); await wait(10); }
 }
 
-async function mount({ admin = true } = {}) {
+async function mount({ admin = true, paneW = W, spine = 2, blocks = T, ...rest } = {}) {
   const main = new JSDOM(HTML).window.document.getElementById('view-root').outerHTML;
   const dom = new JSDOM(`<!DOCTYPE html><head></head><body>${main}</body>`, { url: 'http://localhost/read.html?b=b1', pretendToBeVisual: true });
   const w = dom.window; const d = w.document;
   Object.assign(global, { AbortController: w.AbortController, window: w, document: d, localStorage: w.localStorage, getComputedStyle: w.getComputedStyle.bind(w), requestAnimationFrame: w.requestAnimationFrame.bind(w), cancelAnimationFrame: w.cancelAnimationFrame.bind(w) });
   w.ui = ui;
-  for (const t of ['paper', 'sepia', 'night']) for (const k of ['fg', 'bg', 'spoken']) d.documentElement.style.setProperty(`--reader-${t}-${k}`, k === 'spoken' ? `rgb(${t.length}, 1, 1)` : '#123456');
+  for (const t of ['paper', 'sepia', 'night']) for (const k of ['fg', 'bg', 'spoken']) d.documentElement.style.setProperty(`--reader-${t}-${k}`, k === 'spoken' ? { paper: 'rgb(5, 1, 1)', sepia: 'rgb(6, 1, 1)', night: 'rgb(7, 1, 1)' }[t] : '#123456');
   for (const src of ['/vendor/jszip/jszip.min.js', '/vendor/epubjs/epub.min.js', '/js/page-turn.js', '/js/read-along.js']) { const s = d.createElement('script'); s.setAttribute('src', src); d.head.appendChild(s); }
   w.FileTubePageTurn = require('../../public/js/page-turn.js');
   w.FileTubeReadAlong = RA;
-  w.matchMedia = (q) => ({ matches: /prefers-reduced-motion: reduce/.test(q), addEventListener() {}, removeEventListener() {} });
-  Object.defineProperty(d.getElementById('reader-pane'), 'clientWidth', { value: W });
+  w.matchMedia = (q) => ({ matches: !rest.motion && /prefers-reduced-motion: reduce/.test(q), addEventListener() {}, removeEventListener() {} });
+  Object.defineProperty(d.getElementById('reader-pane'), 'clientWidth', { value: paneW });
   Object.defineProperty(d.getElementById('reader-pane'), 'clientHeight', { value: 700 });
 
   const log = { jumps: [], turns: 0, posts: [], player: [] };
@@ -127,12 +127,13 @@ async function mount({ admin = true } = {}) {
     const url = String(u); const m = /\/tts\/(\d+)\/blocks/.exec(url);
     if (o && o.method && o.method !== 'GET') log.posts.push(`${o.method} ${url}`);
     if (url === '/api/books/tts/config') return json({ available: true });
-    if (url === '/api/books/b1') return json({ id: 'b1', title: 'Book', format: 'epub', size: 1, spine: [{}, {}] });
-    if (m) return json(T[Number(m[1])].blocks);
-    if (/\/status$/.test(url)) return json({ status: 'ready' });
+    if (url === '/api/books/b1') return json({ id: 'b1', title: 'Book', format: 'epub', size: 1, spine: Array(spine).fill({}) });
+    if (m) return json((blocks[Number(m[1])] || T[1]).blocks);
+    if (/\/status$/.test(url)) return json(h.status(Number(/tts\/(\d+)/.exec(url)[1])));
     if (/\/narration$/.test(url)) return json({ success: true, removed: 4, kept: 0 });
     return json({});
   };
+  const h = { status: rest.status || (() => ({ status: 'ready' })) };
   let view = null;
   w.FileTube = { registerView: (n, v) => { view = v; }, navigate() {}, player };
   const READ = require.resolve('../../public/js/read.js'); delete require.cache[READ]; require(READ);
@@ -140,7 +141,7 @@ async function mount({ admin = true } = {}) {
   live = { view, dom };
   const pane = d.getElementById('reader-pane');
   const atRest = () => pane.dataset.ptPlace && pane.dataset.ptTurning === '0' && /q0 f1 b1 s0 d0/.test(pane.dataset.ptState || '');
-  const h = {
+  Object.assign(h, {
     w, d, mp, player, log, rends, fire, nav: () => nav,
     page: () => h.current().where(), // the page in front
     marked: () => { const s = new Set(); for (const r of rends) for (const c of r.getContents()) for (const m of c.document.querySelectorAll('[data-ft-spoken]')) s.add(m.id || m.textContent); return [...s]; },
@@ -162,7 +163,8 @@ async function mount({ admin = true } = {}) {
       await until(() => player.currentId === `booktts:b1:${ch}`, `chapter ${ch} loaded`);
       mp.duration = T[ch].duration; mp.readyState = 1; fire('loadedmetadata'); await wait(80); await h.rest();
     },
-  };
+  });
+  h.view = view;
   h.current = () => rends.find((r) => engineOf.current().rendition === r);
   return h;
 }
@@ -353,4 +355,148 @@ test('Re-record narration is not offered to a member who may not clear the cache
   const rows = [...h.d.querySelectorAll('.ui-row')].map((r) => r.textContent.trim());
   assert.ok(rows.includes('Share'), 'the menu is open');
   assert.ok(!rows.some((t) => /Re-record/.test(t)));
+});
+
+// ---- Gate round 1: chapter boundaries, the wait before a chapter, the two-page view.
+
+test('paged away while the FIRST chapter prepares: the page stays, the chip shows, the voice reads on', async () => {
+  let st = 'processing';
+  const h = await reader({ status: () => ({ status: st }) });
+  h.click('#reader-listen-btn'); await wait(30);
+  h.click('#reader-tap-next'); await h.rest(); h.click('#reader-tap-next'); await h.rest();
+  assert.strictEqual(h.page(), '0:2');
+  st = 'ready'; await h.loaded(0); await h.at(1);
+  assert.strictEqual(h.page(), '0:2');
+  assert.strictEqual(h.chip(), 'Back to the voice');
+});
+
+test('paged away while the NEXT chapter prepares after a chapter\'s end: the page stays, the chip shows', async () => {
+  let st = 'ready';
+  const h = await reader({ status: () => ({ status: st }) });
+  await h.listen();
+  h.mp.paused = true; h.mp.ended = true; h.fire('ended');
+  st = 'processing'; h.nav().onNext(); await wait(30);
+  h.click('#reader-tap-next'); await h.rest(); h.click('#reader-tap-next'); await h.rest();
+  st = 'ready'; await h.loaded(1); await h.at(1);
+  assert.strictEqual(h.page(), '0:2');
+  assert.strictEqual(h.chip(), 'Back to the voice');
+});
+
+test('a chapter with nothing to read aloud is passed over, both ways; an engine failure is not', async () => {
+  let two = { status: 'failed', durationSec: 0 };
+  const h = await reader({ spine: 3, status: (c) => (c === 1 ? two : { status: 'ready' }) });
+  await h.listen();
+  h.nav().onNext();
+  await until(() => h.player.currentId === 'booktts:b1:2', 'the chapter after the picture page');
+  await wait(20);
+  h.nav().onPrev();
+  await until(() => h.player.currentId === 'booktts:b1:0', 'and back over it');
+  await wait(20);
+  two = { status: 'failed', durationSec: null };
+  const before = h.log.posts.length;
+  h.nav().onNext();
+  await until(() => /isn.t available for this chapter/.test(h.d.getElementById('reader-status').textContent), 'said so');
+  assert.deepStrictEqual(h.log.posts.slice(before), ['POST /book/b1/tts/1/ensure'], 'a server that is down never races through the book');
+});
+
+test('a tap on the picture that closes a chapter goes to its last words, never to the chapter\'s end', async () => {
+  const h = await reader();
+  await h.listen();
+  h.nav().onNext(); await h.loaded(1); await until(() => h.page() === '1:0', 'chapter two');
+  await h.at(startOf(1, 'b2') + 1); await until(() => h.page() === '1:1', 'its last page');
+  h.mp.duration = T[1].duration;
+  await h.press('b3');
+  assert.deepStrictEqual(h.log.player.pop(), ['seek', startOf(1, 'b2')]);
+});
+
+test('a Listen left behind never starts: not in another book, not in the same one opened again', async () => {
+  let st = 'processing';
+  const h = await reader({ status: () => ({ status: st }) });
+  h.click('#reader-listen-btn'); await wait(30);
+  h.view.destroy();
+  h.view.init(h.d.getElementById('view-root'));
+  await until(() => !h.d.getElementById('reader-listen-btn').hidden, 'the reader again'); await h.rest();
+  st = 'ready'; await wait(1200);
+  assert.deepStrictEqual(h.log.player.filter((x) => x[0] === 'load'), []);
+  h.click('#reader-listen-btn'); await h.loaded(0); // and the new view is not blocked by the old one
+});
+
+test('Re-record while a chapter prepares: it does not start on its own afterwards', async () => {
+  let st = 'processing';
+  const h = await reader({ status: () => ({ status: st }) });
+  await wait(20);
+  h.click('#reader-listen-btn'); await wait(30);
+  h.click('#reader-more-btn'); await wait(500);
+  [...h.d.querySelectorAll('.ui-row')].find((r) => /Re-record narration/.test(r.textContent)).click(); await wait(500);
+  [...h.d.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Re-record').click();
+  await until(() => h.log.posts.some((p) => /narration/.test(p)), 'the delete');
+  st = 'ready'; await wait(1200);
+  assert.deepStrictEqual(h.log.player.filter((x) => x[0] === 'load'), []);
+});
+
+test('two pages: the voice on the right-hand page turns nothing; past it, one ordinary turn', async () => {
+  const h = await reader({ paneW: 1000 });
+  assert.ok(h.d.querySelector('.pt-desk').classList.contains('is-spread'));
+  await h.listen();
+  const place = () => h.d.getElementById('reader-pane').dataset.ptPlace;
+  const at0 = place();
+  await h.at(startOf(0, 'a4') + 1); await wait(100);
+  assert.strictEqual(place(), at0, 'page two is on the screen');
+  const jumps = h.log.jumps.length;
+  await h.at(startOf(0, 'a5') + 1);
+  await until(() => place() !== at0, 'the turn'); await h.rest();
+  assert.strictEqual(h.log.jumps.length, jumps, 'a turn, not a jump: page four is on the next two');
+  assert.strictEqual(h.chip(), '');
+});
+
+test('a server that counts more blocks than the page has marks the chapter\'s last one', async () => {
+  const more = [{ blocks: [...T[0].blocks, { blockIndex: 40, startSec: T[0].duration }], duration: T[0].duration + 10 }, T[1]];
+  const h = await reader({ blocks: more });
+  await h.listen();
+  h.mp.duration = T[0].duration + 10; h.fire('durationchange');
+  await h.at(T[0].duration + 1); await until(() => h.page() === '0:3', 'its page');
+  assert.deepStrictEqual(h.marked(), ['a5']);
+});
+
+test('a theme changed while it reads repaints the mark; a book\'s own element with our id is left alone', async () => {
+  const h = await reader();
+  const cdoc = h.current().getContents()[0].document;
+  const own = cdoc.createElement('div'); own.id = 'ft-read-along'; own.textContent = 'The book\'s words'; cdoc.body.appendChild(own);
+  await h.listen();
+  assert.strictEqual(own.textContent, 'The book\'s words');
+  h.click('#reader-settings-btn'); await wait(500);
+  [...h.d.querySelectorAll('button, [role=radio]')].find((b) => b.textContent.trim() === 'Night').click(); await wait(50);
+  assert.match(cdoc.querySelector('style#ft-read-along').textContent, /rgb\(7, 1, 1\)/);
+  assert.strictEqual(own.textContent, 'The book\'s words');
+});
+
+test('the voice\'s own page turn, caught by a finger and put back, is a page moved by hand', async () => {
+  const h = await reader({ motion: true });
+  await h.listen();
+  const pane = h.d.getElementById('reader-pane');
+  const input = h.d.querySelector('.reader-content');
+  const ev = (type, x) => { const e = new h.w.Event(type, { bubbles: true }); Object.assign(e, { clientX: x, clientY: 300, screenX: x, screenY: 300, pointerType: 'touch', pointerId: 7, isPrimary: true, button: 0 }); input.dispatchEvent(e); };
+  h.mp.currentTime = startOf(0, 'a4') + 1; h.fire('timeupdate');
+  await until(() => pane.dataset.ptTurning === '1', 'the voice turns the page');
+  ev('pointerdown', 100); ev('pointermove', 200); ev('pointermove', 1100);
+  await wait(150); // a finger at rest has no speed
+  ev('pointermove', 1100); ev('pointerup', 1100);
+  await h.rest();
+  assert.strictEqual(h.page(), '0:0', 'put back');
+  for (let i = 0; i < 5; i++) { h.fire('timeupdate'); await wait(80); }
+  assert.strictEqual(h.page(), '0:0', 'and it stays');
+  assert.strictEqual(h.chip(), 'Back to the voice');
+});
+
+test('a link followed inside the book suspends following, as any page moved by hand', async () => {
+  const h = await reader();
+  await h.listen();
+  const r = h.current();
+  const { document: doc, window: win } = r.getContents()[0];
+  const a = doc.querySelector('#a4 a');
+  a.addEventListener('click', () => { r.display('c2.xhtml'); }); // what epub.js does with a tapped link
+  a.dispatchEvent(new win.Event('click', { bubbles: true, cancelable: true, composed: true }));
+  await until(() => h.page() === '1:0', 'the linked chapter'); await h.rest(); await h.at(2);
+  assert.strictEqual(h.page(), '1:0');
+  assert.strictEqual(h.chip(), 'Back to the voice');
 });

@@ -3786,15 +3786,16 @@ function wireStaticControls(signal) {
       if (!yes) return;
       setButtonBusy(clearNarrationBtn, true);
       let ok = false;
+      let kept = 0;
       try {
         const r = await fetch('/api/cache/clear-narration', { method: 'POST' });
         ok = r.ok;
-        if (ok) await loadCacheSize();
+        if (ok) { kept = (await r.json()).kept || 0; await loadCacheSize(); }
       } catch (err) {
         console.error('Failed to clear the narration audio:', err);
       }
       setButtonBusy(clearNarrationBtn, false);
-      if (window.ui) window.ui.toast(ok ? 'Narration cleared' : 'Could not clear the narration', { kind: ok ? 'success' : 'error', doc: document });
+      if (window.ui) window.ui.toast(ok ? (kept ? 'Narration cleared. A chapter heard just now follows in 10 minutes' : 'Narration cleared') : 'Could not clear the narration', { kind: ok ? 'success' : 'error', doc: document });
     }, { signal });
   }
 }
