@@ -3,10 +3,10 @@ plan: reader-top-and-bounce
 harness: v2 · full
 branch: fix/v1.415.2-reader-top-and-bounce
 anchor: outcome
-status: Planned
+status: Shipped v1.415.2
 next: W1 measure the reader page on the phone shape
 design: Dean, 2026-12-22 (screenshot from the iPhone app, book reader)
-gate: not run
+gate: adversary + qa APPROVED r1 @a8cd8106
 builder: standard
 ---
 
@@ -119,8 +119,11 @@ The desktop reader; the TTS engine (its own plan); any iOS app change; reader ty
 
 ## Evidence (the builder fills this)
 
-- W1 numbers (before):
-- W2/W3 numbers (after):
-- Mutation results:
-- Suites (counts, both Nodes):
-- Gate verdicts:
+- W1 numbers (before): 393x852, inset 59: topbar y=16, chassis 16..754, --reader-h 738px, doc extent 0, html/body overflow visible, overscroll auto; sideways 852x393 inset 0: extent 24; desktop 1440x900: topbar y=80, extent 24.
+- W2/W3 numbers (after): phone inset 59: topbar y=75 (59+16), bottom bar bottom 754 / nav y 754 unchanged, --reader-h 679px, extent 0, touch drag + scrollTo(500) leave scrollY 0, overflow hidden, overscroll none; sideways extent 24 -> 0; desktop identical to before (extent 24, overflow visible). Home after the reader: class gone, overflow visible (full navigation; the SPA path is reasoned, not measured). WebKit bounce itself: device check (b).
+- Mutation results: padding-top:0 back (2 red), overscroll-behavior dropped (1 red); adversary also: overflow drop red, env() swapped red, height:100% drop SURVIVES (ROADMAP Planned).
+- Suites (counts, both Nodes): Node 22.23.1 pre-commit run at a8cd8106: 10824 tests, 10800 pass, 0 fail. Node 24: PR CI.
+- Gate verdicts: adversary + qa APPROVED r1 @a8cd8106 (0 CRITICAL, 0 WARNING, 3 SUGGESTION each); lines below.
+
+Gate: APPROVED r1 @a8cd8106 — qa (0 CRITICAL, 0 WARNING, 3 SUGGESTION; lint:ui OK, lint:overlay clean, reader-immersive + ipad-header-safe-area tests 7/7 on Node 22; probe reproduced: phone topbar y=75 inset 59 extent 0 drag 0, desktop unchanged; full npm test not run by qa)
+Gate: APPROVED r1 @a8cd8106f4ff395223831f904cfc15be2d513e00 — adversary (0 CRITICAL, 0 WARNING, 3 SUGGESTION; probe: phone topbar y=75 at inset 59 (base 16), extent 0, drag 0, desktop identical to base; mutants: padding-top:0 x2 red, overflow drop red, overscroll drop red, height:100% drop SURVIVES)
