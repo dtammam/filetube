@@ -116,6 +116,11 @@ test('T7/T9: ensure -> ready writes <key>.m4a + <key>.blocks.json; blocks map is
   const ensure = await (await fetch(`${base}/book/${bookId}/tts/0/ensure`, { method: 'POST' })).json();
   assert.ok(['pending', 'ready'].includes(ensure.status));
   assert.ok(ensure.key, 'ensure returns the cache key');
+  // v1.416.0 (R6): the piper key is the SAME raw string as before the openai
+  // engine joined, so every existing cached chapter stays valid.
+  const { READER_TTS_REV } = require('../../lib/books/tts-chunk');
+  const expectedKey = require('node:crypto').createHash('sha1').update(`${bookId}:0:piper::1:${READER_TTS_REV}`).digest('hex');
+  assert.strictEqual(ensure.key, expectedKey, 'piper cache key unchanged');
 
   const status = await pollStatus(0, 'ready');
   assert.strictEqual(status.status, 'ready', `chapter 0 should reach ready, got ${status.status}`);

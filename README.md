@@ -120,7 +120,7 @@ at `latest`. Full tag scheme: [docs/RELEASING.md](docs/RELEASING.md).
 ## More
 
 - **[FEATURES.md](FEATURES.md)** - every component, whether it is on by default, and how to enable it.
-- **[Configuration reference](docs/CONFIGURATION.md)** - accounts, scan and cache tuning, the database, optional downloads, text-to-speech.
+- **[Configuration reference](docs/CONFIGURATION.md)** - accounts, scan and cache tuning, the database, optional downloads, text-to-speech (espeak-ng, Piper, or your own OpenAI-compatible TTS server).
 - **[Roadmap](ROADMAP.md)** - planned work and honest release notes.
 
 ## Local development (without Docker)

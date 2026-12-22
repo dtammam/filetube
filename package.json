@@ -1,6 +1,6 @@
 {
   "name": "filetube",
-  "version": "1.415.2",
+  "version": "1.416.0",
   "description": "A self-hosted media server with switchable retro looks",
   "main": "server.js",
   "scripts": {

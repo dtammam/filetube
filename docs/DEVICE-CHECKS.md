@@ -5,6 +5,14 @@ carries the version that introduced it. A release appends its checks here instea
 row; a line is deleted when Dean has confirmed it, and a line that fails becomes a bug (in the tracker or
 ROADMAP.md Planned > Bugs). Tracker row #284 points here for its open check (the v1.336 black picture, now the v1.361.0 checks).
 
+## TTS server (v1.416.0)
+
+- [ ] v1.416.0 - (a) Set FILETUBE_TTS_ENGINE=openai, FILETUBE_TTS_OPENAI_URL (e.g. http://kokoro:8880/v1) and FILETUBE_TTS_OPENAI_VOICE (plus _MODEL / _KEY if your server needs them), restart: the log says "TTS engine 'openai' at <host> is reachable"; Stats > About shows Text-to-speech "OpenAI-compatible server".
+- [ ] v1.416.0 - (b) Open a book, tap Listen: your server's voice reads, the highlight follows the paragraph being read, and the next chapter continues on its own.
+- [ ] v1.416.0 - (c) Lock the phone while it reads: it keeps reading, and the lock-screen play/pause and skip work.
+- [ ] v1.416.0 - (d) Stop your TTS server, ask for a chapter not heard yet: the reader says it failed. Start the server again and ask again: it reads.
+- [ ] v1.416.0 - (e) Change FILETUBE_TTS_OPENAI_VOICE and restart: a chapter you already heard is read again in the new voice.
+
 ## Reader top and bounce (v1.415.2)
 
 - [ ] v1.415.2 - iPhone app: open a book. The whole top bar (Back, title, Listen, Contents, Aa) sits below the status bar / Dynamic Island and every button taps.
