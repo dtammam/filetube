@@ -5,6 +5,13 @@ carries the version that introduced it. A release appends its checks here instea
 row; a line is deleted when Dean has confirmed it, and a line that fails becomes a bug (in the tracker or
 ROADMAP.md Planned > Bugs). Tracker row #284 points here for its open check (the v1.336 black picture, now the v1.361.0 checks).
 
+## TTS server button (v1.416.1)
+
+- [ ] v1.416.1 - (a) Pull v1.416.1 and restart: the book reader shows the headphones (Listen) button, and the log says "TTS engine 'openai' at <host> is reachable" (maybe after a retry line).
+- [ ] v1.416.1 - (b) Tap it: your server's voice reads.
+- [ ] v1.416.1 - (c) Restart FileTube 3 times: the button is there every time.
+- [ ] v1.416.1 - (d) Stop the TTS server and restart FileTube: the button is still there, and tapping it on a chapter not heard yet says it failed. Start the server and tap again: it reads.
+
 ## TTS server (v1.416.0)
 
 - [ ] v1.416.0 - (a) Set FILETUBE_TTS_ENGINE=openai, FILETUBE_TTS_OPENAI_URL (e.g. http://kokoro:8880/v1) and FILETUBE_TTS_OPENAI_VOICE (plus _MODEL / _KEY if your server needs them), restart: the log says "TTS engine 'openai' at <host> is reachable"; Stats > About shows Text-to-speech "OpenAI-compatible server".

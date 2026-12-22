@@ -3,10 +3,10 @@ plan: tts-probe-never-gates
 harness: v2 · full
 branch: fix/v1.416.1-tts-probe
 anchor: outcome
-status: Building
-next: the full dual-Node suite, then the gate
+status: Shipped v1.416.1
+next: none (Dean owes the device checks)
 design: Dean, 2026-12-22 (device report: no Listen button with a working server); Root re-root-cause below
-gate: not run
+gate: APPROVED r1 @427ab111032383f1a5fc7938ca1c729b281a5af9 (adversary + qa + security-brief)
 builder: smart
 ---
 
@@ -137,5 +137,12 @@ Any change to synthesis, caps, scrubbing, the cache key; a voice picker; the iOS
   closed in the follow-up commit: "retry forever" only HUNG (now a 20 s test timeout kills it by name), and
   "piper/espeak lit without a probe" was not caught by books-tts-unavailable, which was dark only because ffmpeg was
   absent (now a stub ffmpeg and a missing piper binary; killed by name).
-- Suites (counts, both Nodes):
+- Suites @427ab111, `npm test`: Node 22.23.1 tests 13759, pass 13723, fail 0, skipped 36; Node 24.20.0 tests 13759,
+  pass 13723, fail 0, skipped 36.
+- Close-out after the approval is bookkeeping only (no seat re-check): `git diff --name-only 427ab111..HEAD` = ROADMAP.md,
+  docs/DEVICE-CHECKS.md, docs/releases.json, package.json and package-lock.json (version lines only), and this plan
+  (moved to completed/). Gate suggestions went to ROADMAP Planned; no code changed after the approval.
 - Gate verdicts:
+  - Gate: APPROVED r1 @427ab111032383f1a5fc7938ca1c729b281a5af9 - security-brief. By reading only (no Bash: no diff, no tests run). 0 CRITICAL, 0 WARNING, 3 SUGGESTIONS (S1 invalid key logs as "unreachable (TypeError)"; S2 no canary test for that arm; S3 no cooldown on ensure while the server is down).
+  - Gate: APPROVED r1 @427ab111032383f1a5fc7938ca1c729b281a5af9 - qa. No CRITICAL or WARNING; 4 SUGGESTIONs (the retry log claims Listen "stays on" even without ffmpeg; the tts-engine.js probe comment still says "boot ... (R5)"; the server.js "boot work cannot race" comment ignores the post-listen scan; the -down test re-binds a released port). TTS set 79/79 on Nodes 22.23.1 and 24.20.0; -down and -busy-boot 24/24 runs under 8-way load; 3 sandbox mutants killed.
+  - Gate: APPROVED r1 @427ab111032383f1a5fc7938ca1c729b281a5af9 - adversary. 14 mutants in a sandbox: 11 killed, 3 survived (drop the ffmpeg gate, also uncaught at base; probe timeout default 5 s; retry timer unref). No key in any log line, malformed keys included. TTS set 12/12 runs green under 2x CPU load (Node 22 and 24). SUGGESTIONS only: the "boot work cannot race its timeout" comment is false for work after the listen (an 11 s block there logged a false "unreachable (TimeoutError)", the retry said reachable; Listen unaffected); a malformed key logs "unreachable (TypeError)" and stays lit.
