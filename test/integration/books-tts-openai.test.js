@@ -80,8 +80,7 @@ const fake = http.createServer((req, res) => {
   req.on('end', () => {
     if (req.url === '/elsewhere') { redirectHits.push({ headers: req.headers }); res.end('moved'); return; }
     if (req.method === 'GET' && req.url === '/v1/models') {
-      // R5: ANY HTTP answer proves reachability; a server without /models (404)
-      // still lights the engine.
+      // ANY HTTP answer proves reachability, a server without /models (404) too.
       probeHits.push({ headers: req.headers });
       res.statusCode = 404; res.end('no models route');
       return;
@@ -185,8 +184,8 @@ before(async () => {
   await new Promise((resolve) => { server = app.listen(0, '127.0.0.1', resolve); });
   base = `http://127.0.0.1:${server.address().port}`;
   require('../helpers/auth').authenticateFetch(server, base);
-  assert.ok(srv.ttsServerProbe, 'the openai engine exports its probe promise');
-  assert.strictEqual(await srv.ttsServerProbe, true, 'the boot probe reached the fake server');
+  assert.strictEqual(probeHits.length, 0, 'loading server.js sends no probe (v1.416.1: it starts after the listen)');
+  assert.strictEqual(await srv.startTtsServerProbe(), true, 'the probe reached the fake server');
   await new Promise((r) => setTimeout(r, 100)); // the ffmpeg probe
 });
 
@@ -211,7 +210,7 @@ const ensure = async (i) => (await fetch(`${base}/book/${bookId}/tts/${i}/ensure
 test('boot: the probe logged the HOST only, config and Stats report the openai engine as available', async () => {
   const host = `127.0.0.1:${fake.address().port}`;
   const bootLines = logLines.filter((l) => l.includes("TTS engine 'openai'"));
-  assert.deepStrictEqual(bootLines, [`TTS engine 'openai' at ${host} is reachable -- "Listen from Here" enabled.`], 'one boot line naming the host');
+  assert.deepStrictEqual(bootLines, [`TTS engine 'openai' at ${host} is reachable.`], 'one boot line naming the host');
   assert.strictEqual(probeHits.length, 1, 'one probe, GET /v1/models');
   assert.strictEqual(probeHits[0].headers.authorization, `Bearer ${KEY}`, 'the probe carries the key (same origin, redirect not followed)');
   const cfg = await (await fetch(`${base}/api/books/tts/config`)).json();
@@ -283,7 +282,7 @@ async function failsThenRetries(chapter, failMode, messageRe) {
   const lines = logLines.slice(before).filter((l) => l.includes('TTS synthesis failed'));
   assert.strictEqual(lines.length, 1, `one failure line for ${failMode}: ${JSON.stringify(logLines.slice(before))}`);
   assert.match(lines[0], messageRe);
-  // The boot flag did NOT flip: the next ensure is accepted and retries.
+  // Availability did NOT flip: the next ensure is accepted and retries.
   assert.strictEqual((await (await fetch(`${base}/api/books/tts/config`)).json()).available, true);
   mode = 'ok';
   const again = await ensure(chapter);

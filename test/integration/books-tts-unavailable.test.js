@@ -8,6 +8,12 @@
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
+// A stub ffmpeg on PATH, so ffmpeg is NOT why the engine is dark (non-vacuity).
+const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'filetube-fake-ffmpeg-'));
+fs.writeFileSync(path.join(binDir, 'ffmpeg'), '#!/bin/bash\necho "ffmpeg test stub"; exit 0\n', { mode: 0o755 });
+process.env.PATH = `${binDir}${path.delimiter}${process.env.PATH}`;
+process.env.FILETUBE_TTS_ENGINE = 'piper';
+process.env.FILETUBE_TTS_PIPER_BIN = path.join(binDir, 'no-such-piper');
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'filetube-tts-off-'));
 // Explicitly ensure no model is configured (a prior test in the same runner
 // process cannot leak env — each integration file is a fresh process).
