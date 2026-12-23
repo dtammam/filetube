@@ -171,6 +171,8 @@ const READ = {
   '/book/:id/file': 'GATED',
   '/book/:id/tts/:spineIndex': 'GATED',
   '/book/:id/tts/:spineIndex/blocks': 'GATED',
+  '/book/:id/tts/:spineIndex/part/:work/:piece': 'GATED',
+  '/api/books/:id/tts/:spineIndex/next': 'GATED',
   '/bookcover/:id': 'GATED',
   '/books': 'NO_CONTENT',
   '/diag': 'ADMIN', // perf-diagnostics control page (requireAdmin + feature gate); no library/user content

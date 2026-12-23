@@ -282,6 +282,7 @@ in its voice instead. Set `FILETUBE_TTS_ENGINE=openai` and point it at the serve
 | `FILETUBE_TTS_OPENAI_VOICE` | unset | The voice name the server knows, e.g. `af_heart` (Kokoro) or `alloy` (OpenAI). **Required** - there is no default. |
 | `FILETUBE_TTS_OPENAI_MODEL` | `tts-1` | The model name sent with each request (Kokoro accepts `kokoro` or `tts-1`). |
 | `FILETUBE_TTS_OPENAI_KEY` | unset | An API key, sent as `Authorization: Bearer <key>`. Leave unset for a local server with no key. It is never written to the logs, the Stats page or any API response. |
+| `FILETUBE_TTS_OPENAI_CONCURRENCY` | `4` | How many pieces of a chapter are asked for at the same time (1-8). Set `1` for a server that makes one at a time. |
 
 The Listen button is on whenever the engine, URL and voice are set (and FFmpeg
 is present, as in the image); it does not depend on the server being up when
@@ -290,9 +291,15 @@ shows as failed in the reader; ask again once the server is back. As a diagnosti
 only, FileTube checks the server after it has started (any HTTP reply within
 10 seconds counts) and logs `TTS engine 'openai' at <host> is reachable` or
 `... is unreachable (<reason>)`, trying up to 3 times, 30 seconds apart. Each
-paragraph's request gives up after 2 minutes, and a reply over 64 MB for one
-paragraph is refused (an error reply is read only up to its first 4 KB).
+piece's request gives up after 2 minutes, and a reply over 64 MB for one
+piece is refused (an error reply is read only up to its first 4 KB).
 Stats > About shows the engine as "OpenAI-compatible server".
+
+A chapter is asked for in pieces of at most 220 characters, cut at sentences,
+starting with the paragraph you chose, and plays while the rest is made. Each
+request has `"stream": true`; a server that refuses the field (HTTP 400 or 422)
+is asked without it for the next 10 minutes. The reply may be one WAV or several small WAV
+files one after another.
 
 A Kokoro-FastAPI example, next to FileTube in the same compose file:
 

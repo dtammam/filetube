@@ -131,3 +131,27 @@ test('v1.416.0 buildOpenAiProbeRequest: GET <base>/models, redirect not followed
   assert.strictEqual(p.init.headers.Authorization, 'Bearer sk-abc');
   assert.ok(!('Authorization' in eng.buildOpenAiProbeRequest({ url: 'http://k/v1' }).init.headers));
 });
+
+test('joinWavs: small WAV files in a row become one with all their sound; a single one is left as it came', () => {
+  const { joinWavs } = require('../../lib/books/tts-engine');
+  const one = (bytes, { rate = 24000, size = bytes.length, list = false } = {}) => {
+    const h = Buffer.alloc(36);
+    h.write('RIFF', 0); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+    h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
+    const d = Buffer.alloc(8); d.write('data', 0); d.writeUInt32LE(size, 4);
+    return Buffer.concat([h, ...(list ? [Buffer.from('LIST\x02\0\0\0ab', 'latin1')] : []), d, Buffer.from(bytes)]);
+  };
+  assert.deepStrictEqual(joinWavs(Buffer.concat([one([1, 2, 3, 4]), one([5, 6], { list: true }), one([7, 8], { size: 0xFFFFFFFF })])), (() => {
+    const whole = one([1, 2, 3, 4, 5, 6, 7, 8]); whole.writeUInt32LE(whole.length - 8, 4); return whole;
+  })());
+  assert.strictEqual(joinWavs(one([1, 2])), null);
+  assert.strictEqual(joinWavs(one([1, 2], { size: 0xFFFFFFFF })), null);
+  assert.strictEqual(joinWavs(Buffer.from('not a wav')), null);
+  assert.throws(() => joinWavs(Buffer.concat([one([1, 2]), one([3, 4], { rate: 22050 })])), /changed its audio format/);
+});
+
+test('joinWavs: a clip in absurdly many chunks is refused, not worked through', () => {
+  const head = Buffer.alloc(12); head.write('RIFF', 0); head.write('WAVE', 8);
+  const empty = Buffer.alloc(8); empty.write('data', 0);
+  assert.throws(() => eng.joinWavs(Buffer.concat([head, ...Array(20001).fill(empty)])), /too many pieces/);
+});

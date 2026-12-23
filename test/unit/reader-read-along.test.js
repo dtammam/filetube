@@ -30,6 +30,7 @@ const nodeAbort = global.AbortController;
 afterEach(async () => {
   if (!live) return;
   live.view.destroy();
+  live.player.currentId = null; // a chain of parts outlives the reader: this ends it
   await new Promise((r) => setTimeout(r, 30));
   live.dom.window.close();
   global.AbortController = nodeAbort;
@@ -49,9 +50,10 @@ async function mount({ admin = true, paneW = W, spine = 2, blocks = T, ...rest }
   Object.assign(global, { AbortController: w.AbortController, window: w, document: d, localStorage: w.localStorage, getComputedStyle: w.getComputedStyle.bind(w), requestAnimationFrame: w.requestAnimationFrame.bind(w), cancelAnimationFrame: w.cancelAnimationFrame.bind(w) });
   w.ui = ui;
   for (const t of ['paper', 'sepia', 'night']) for (const k of ['fg', 'bg', 'spoken']) d.documentElement.style.setProperty(`--reader-${t}-${k}`, k === 'spoken' ? { paper: 'rgb(5, 1, 1)', sepia: 'rgb(6, 1, 1)', night: 'rgb(7, 1, 1)' }[t] : '#123456');
-  for (const src of ['/vendor/jszip/jszip.min.js', '/vendor/epubjs/epub.min.js', '/js/page-turn.js', '/js/read-along.js']) { const s = d.createElement('script'); s.setAttribute('src', src); d.head.appendChild(s); }
+  for (const src of ['/vendor/jszip/jszip.min.js', '/vendor/epubjs/epub.min.js', '/js/page-turn.js', '/js/read-along.js', '/js/chapter-parts.js']) { const s = d.createElement('script'); s.setAttribute('src', src); d.head.appendChild(s); }
   w.FileTubePageTurn = require('../../public/js/page-turn.js');
   w.FileTubeReadAlong = RA;
+  w.FileTubeChapterParts = require('../../public/js/chapter-parts.js');
   w.matchMedia = (q) => ({ matches: !rest.motion && /prefers-reduced-motion: reduce/.test(q), addEventListener() {}, removeEventListener() {} });
   Object.defineProperty(d.getElementById('reader-pane'), 'clientWidth', { value: paneW });
   Object.defineProperty(d.getElementById('reader-pane'), 'clientHeight', { value: 700 });
@@ -115,23 +117,34 @@ async function mount({ admin = true, paneW = W, spine = 2, blocks = T, ...rest }
   let nav = null; let rate = 1; let sleep = 'off';
   const player = {
     currentId: null,
-    load(id, data, { slot }) { player.currentId = id; player.data = data; slot.appendChild(mp); mp.currentTime = 0; mp.readyState = 0; mp.ended = false; mp.paused = true; mp.duration = NaN; log.player.push(['load', id]); return true; },
-    setTrackNav: (n) => { nav = n; }, seek: (s) => { mp.currentTime = s; log.player.push(['seek', s]); fire('seeked'); },
+    load(id, data, { slot }) {
+      if (player.currentId === id) { slot.appendChild(mp); return true; } // as isAdoptLoad: the file that is on stays on
+      player.currentId = id; player.data = data; slot.appendChild(mp); mp.currentTime = 0; mp.readyState = 0; mp.ended = false; mp.paused = true; mp.duration = NaN; log.player.push(['load', id]); return true; },
+    setTrackNav: (n) => { nav = n; }, seek: (s) => { mp.currentTime = s; mp.ended = false; log.player.push(['seek', s]); fire('seeked'); },
     play: () => mp.play(), pause: () => { mp.paused = true; fire('pause'); },
     getRate: () => rate, setRate: (x) => { rate = x; fire('ratechange'); }, getSleepTimer: () => sleep, setSleepTimer: (x) => { sleep = x; },
     close: () => { player.currentId = null; log.player.push(['close']); },
+    getSource: () => (player.data ? player.data.streamSrc : null),
+    continueWith(id, src, sec, play) {
+      if (player.currentId !== id) return false;
+      player.data.streamSrc = src; log.player.push(['source', src, sec, play !== false]);
+      Object.assign(mp, { currentTime: 0, readyState: 0, ended: false, paused: true, duration: NaN });
+      if (sec > 0) mp.addEventListener('loadedmetadata', () => { mp.currentTime = sec; }, { once: true });
+      if (play !== false) mp.play();
+      return true;
+    },
   };
   const json = (b) => ({ ok: true, status: 200, json: async () => b });
   global.fetchCurrentUser = async () => ({ user: { role: admin ? 'admin' : 'member' } });
   global.fetch = async (u, o) => {
     const url = String(u); const m = /\/tts\/(\d+)\/blocks/.exec(url);
     if (o && o.method && o.method !== 'GET') log.posts.push(`${o.method} ${url}`);
-    if (/\/status$/.test(url)) log.polls += 1;
+    if (/\/next\?/.test(url)) log.polls += 1;
     if (m && rest.blocksHeld) await rest.blocksHeld;
     if (url === '/api/books/tts/config') return json({ available: true });
     if (url === '/api/books/b1') return json({ id: 'b1', title: 'Book', format: 'epub', size: 1, spine: Array(spine).fill({}) });
     if (m) return json((blocks[Number(m[1])] || T[1]).blocks);
-    if (/\/status$/.test(url)) return json(h.status(Number(/tts\/(\d+)/.exec(url)[1])));
+    if (/\/next\?/.test(url)) return json({ part: null, ...h.status(Number(/tts\/(\d+)/.exec(url)[1]), new URL(url, 'http://x').searchParams) });
     if (/\/narration$/.test(url)) return json({ success: true, removed: 4, kept: 0 });
     return json({});
   };
@@ -140,7 +153,7 @@ async function mount({ admin = true, paneW = W, spine = 2, blocks = T, ...rest }
   w.FileTube = { registerView: (n, v) => { view = v; }, navigate() {}, player };
   const READ = require.resolve('../../public/js/read.js'); delete require.cache[READ]; require(READ);
   view.init(d.getElementById('view-root'));
-  live = { view, dom };
+  live = { view, dom, player };
   const pane = d.getElementById('reader-pane');
   const atRest = () => pane.dataset.ptPlace && pane.dataset.ptTurning === '0' && /q0 f1 b1 s0 d0/.test(pane.dataset.ptState || '');
   Object.assign(h, {
@@ -397,8 +410,8 @@ test('a chapter with nothing to read aloud is passed over, both ways; an engine 
   two = { status: 'failed', durationSec: null };
   const before = h.log.posts.length;
   h.nav().onNext();
-  await until(() => /isn.t available for this chapter/.test(h.d.getElementById('reader-status').textContent), 'said so');
-  assert.deepStrictEqual(h.log.posts.slice(before), ['POST /book/b1/tts/1/ensure'], 'a server that is down never races through the book');
+  await until(() => /isn.t available for this chapter/.test((h.d.querySelector('.ui-toast__text') || {}).textContent || ''), 'said so');
+  assert.deepStrictEqual(h.log.posts.slice(before), ['POST /book/b1/tts/1/ensure?block=0'], 'a server that is down never races through the book');
 });
 
 test('a tap on the picture that closes a chapter goes to its last words, never to the chapter\'s end', async () => {
@@ -519,4 +532,218 @@ test('a link followed inside the book suspends following, as any page moved by h
   await until(() => h.page() === '1:0', 'the linked chapter'); await h.rest(); await h.at(2);
   assert.strictEqual(h.page(), '1:0');
   assert.strictEqual(h.chip(), 'Back to the voice');
+});
+
+// ---- v1.418.0: a chapter that is still being recorded, in parts ----
+const SPOKEN = T[0].blocks.filter((b, i) => chunkChapter(CH[0])[i].text).map((b) => b.blockIndex);
+const blockOf = (id) => { const d = new JSDOM(CH[0]).window.document; return [...d.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, figure, td')].findIndex((x) => x.id === id); };
+// The server: each spoken block is 10 s; `h.made` = the ones it has. A part holds everything made from the asked one on.
+async function recording(made, opts = {}) {
+  const sv = { made, whole: false, asked: [], fail: false };
+  const c = await reader({ ...opts, status: (spine, q) => {
+    if (spine !== 0) return { status: 'processing' };
+    const from = Number(q.get('block')); sv.asked.push([from, Number(q.get('char') || 0)]);
+    if (sv.whole) return { status: 'ready' };
+    if (sv.fail) return { status: 'failed', durationSec: null };
+    const at = SPOKEN.findIndex((b) => b >= from); const ids = [];
+    for (let i = at; i < SPOKEN.length && sv.made.includes(SPOKEN[i]); i++) ids.push(SPOKEN[i]);
+    if (!ids.length) return { status: 'processing', part: null };
+    const after = SPOKEN[at + ids.length];
+    return { status: 'processing', part: { work: 'w', from: ids[0], next: after === undefined ? null : { block: after, char: 0 }, spoken: SPOKEN, durationSec: ids.length * 10,
+      blocks: ids.map((b, i) => ({ blockIndex: b, startSec: i * 10, f0: 0, f1: 1 })) } };
+  } });
+  c.sv = sv;
+  c.src = () => c.player.getSource();
+  c.meta = async (sec) => { c.mp.duration = sec; c.mp.readyState = 1; c.fire('loadedmetadata'); await wait(20); await c.rest(); };
+  c.end = () => { c.mp.currentTime = c.mp.duration; c.mp.ended = true; c.mp.paused = true; c.fire('pause'); const more = c.player.data.onSourceEnd(); c.fire('ended'); return more; };
+  c.start = async (id, sec = 10) => {
+    if (id) { await c.press(id, 500); await until(() => c.chip() === 'Read from here', 'the offer'); c.click('#reader-voice button'); } else c.click('#reader-listen-btn');
+    await until(() => c.player.currentId === 'booktts:b1:0', 'the first part is on'); await c.meta(sec);
+  };
+  c.icon = () => c.d.querySelector('#reader-np-play use').getAttribute('href');
+  c.left = () => c.d.getElementById('reader-np-left').textContent;
+  return c;
+}
+const P = (id) => `/book/b1/tts/0/part/w/${id}`;
+
+test('parts: the first part plays while the chapter is recorded, and says so; a long press starts at that paragraph', async () => {
+  const c = await recording([blockOf('a2')]);
+  await c.start('a2');
+  assert.strictEqual(c.src(), P(blockOf('a2')));
+  assert.deepStrictEqual(c.log.posts, [`POST /book/b1/tts/0/ensure?block=${blockOf('a2')}`], 'and the next chapter is not asked for yet');
+  assert.deepStrictEqual(c.marked(), ['a2']);
+  assert.strictEqual(c.left(), 'Still recording');
+  assert.strictEqual(c.icon(), '#i-pause');
+  assert.strictEqual(Number(c.d.getElementById('reader-np-fill').style.getPropertyValue('--p')).toFixed(3), (SPOKEN.indexOf(blockOf('a2')) / SPOKEN.length).toFixed(3));
+});
+
+test('parts: "Preparing audio" is the pill at the page\'s foot, never text over the words', async () => {
+  const c = await recording([]);
+  c.click('#reader-listen-btn');
+  await until(() => c.chip() === 'Preparing audio', 'the pill');
+  assert.ok(c.d.querySelector('#reader-voice .reader-wait'));
+  assert.strictEqual(c.d.getElementById('reader-status').hidden, true);
+  c.sv.made = [0];
+  await until(() => c.player.currentId, 'on'); await c.meta(10);
+  await until(() => c.chip() === '', 'the pill is gone');
+});
+
+test('parts: the next one is asked for near the end only, and goes on by itself; then the whole chapter from that place', async () => {
+  const c = await recording([0]);
+  await c.start();
+  const n = c.sv.asked.length;
+  await c.at(1);
+  assert.strictEqual(c.sv.asked.length, n, 'a long next part needs time to be made');
+  c.sv.made = [0, SPOKEN[1]];
+  await c.at(5);
+  await until(() => c.sv.asked.length === n + 1, 'asked');
+  await wait(20);
+  assert.strictEqual(c.end(), true);
+  assert.deepStrictEqual(c.log.player.slice(-1), [['source', P(SPOKEN[1]), 0, true]]);
+  await c.meta(10);
+  assert.deepStrictEqual(c.marked(), ['a1']);
+  c.sv.whole = true;
+  await c.at(5); await wait(40);
+  assert.strictEqual(c.end(), true);
+  const sec = T[0].blocks.find((b) => b.blockIndex === SPOKEN[2]).startSec;
+  assert.deepStrictEqual(c.log.player.slice(-1), [['source', '/book/b1/tts/0', sec, true]]);
+  await c.meta(T[0].duration);
+  assert.deepStrictEqual(c.marked(), ['a2']);
+  assert.match(c.left(), /left$/);
+  assert.strictEqual(c.end(), false, 'the end of the whole file is the chapter\'s');
+});
+
+test('parts: at the end of what is made it waits, says so, and goes on when there is more; pause and play while it waits', async () => {
+  const c = await recording([0]);
+  await c.start();
+  await c.at(5); assert.strictEqual(c.end(), true);
+  await until(() => c.chip() === 'Preparing audio', 'waiting');
+  assert.strictEqual(c.icon(), '#i-pause');
+  c.click('#reader-np-play');
+  assert.deepStrictEqual([c.icon(), c.chip()], ['#i-play_arrow', '']);
+  c.sv.made = SPOKEN.slice();
+  await until(() => c.src() === P(SPOKEN[1]), 'the next part');
+  assert.strictEqual(c.log.player.slice(-1)[0][3], false, 'paused stays paused');
+  await c.meta(50);
+  assert.strictEqual(c.icon(), '#i-play_arrow');
+  c.click('#reader-np-play');
+  assert.strictEqual(c.mp.paused, false);
+});
+
+test('parts: a tapped paragraph that is not made yet is made next, and marked at once; one in this part is just a seek', async () => {
+  const c = await recording([0, SPOKEN[1]]);
+  await c.start(null, 20);
+  await c.press('a1', 0);
+  await until(() => c.mp.currentTime === 10, 'a seek');
+  assert.strictEqual(c.log.player.filter((x) => x[0] === 'source').length, 0);
+  await c.press('a3', 0);
+  await until(() => c.log.posts.includes(`POST /book/b1/tts/0/ensure?block=${blockOf('a3')}`), 'asked for');
+  assert.strictEqual(c.mp.paused, true, 'silent, not reading on somewhere else');
+  await until(() => c.chip() === 'Preparing audio' && c.marked()[0] === 'a3', 'said and marked');
+  c.sv.made.push(blockOf('a3'));
+  await until(() => c.src() === P(blockOf('a3')), 'on');
+  await c.meta(10);
+  assert.deepStrictEqual(c.marked(), ['a3']);
+});
+
+test('parts: paragraph steps cross the parts\' edges; past the last paragraph the next chapter', async () => {
+  const c = await recording(SPOKEN.slice());
+  await c.start('a2', (SPOKEN.length - 2) * 10);
+  c.click('#reader-np-next');
+  assert.strictEqual(c.mp.currentTime, 10, 'inside this part');
+  await c.at(0.5);
+  c.click('#reader-np-prev');
+  await until(() => c.src() === P(blockOf('a1')), 'the paragraph before the part');
+  await c.meta((SPOKEN.length - 1) * 10);
+  await c.at((SPOKEN.length - 2) * 10 + 1);
+  c.click('#reader-np-next');
+  await until(() => c.log.posts.includes('POST /book/b1/tts/1/ensure?block=0'), 'chapter two');
+});
+
+test('parts: the reader is left - the chain goes on in the mini player to the chapter\'s end', async () => {
+  const c = await recording([0]);
+  await c.start();
+  c.view.destroy();
+  c.sv.made = SPOKEN.slice();
+  await wait(10); c.mp.currentTime = 5; c.fire('timeupdate'); await wait(30);
+  assert.strictEqual(c.end(), true);
+  assert.strictEqual(c.src(), P(SPOKEN[1]));
+  assert.strictEqual(c.end(), false, 'the last part\'s end is the chapter\'s');
+});
+
+test('parts: somebody else\'s media on the player ends the chain', async () => {
+  const c = await recording([0]);
+  await c.start();
+  c.player.currentId = 'song';
+  const n = c.sv.asked.length;
+  c.mp.currentTime = 9; c.fire('timeupdate'); await wait(30);
+  assert.strictEqual(c.sv.asked.length, n);
+});
+
+test('parts: a chapter that fails half way is asked for once more, then says so; Play tries again', async () => {
+  const c = await recording([0]);
+  await c.start();
+  c.sv.fail = true;
+  await c.at(5); c.end();
+  await until(() => /could not be recorded/.test((c.d.querySelector('.ui-toast__text') || {}).textContent || ''), 'said so');
+  assert.strictEqual(c.log.posts.filter((p) => p.endsWith(`ensure?block=${SPOKEN[1]}`)).length, 1);
+  assert.strictEqual(c.icon(), '#i-play_arrow');
+  c.sv.fail = false; c.sv.made = SPOKEN.slice();
+  c.click('#reader-np-play');
+  await until(() => c.src() === P(SPOKEN[1]), 'goes on');
+});
+
+for (const how of ['prev', 'tap']) {
+  test(`parts: a part's end where it waits: ${how === 'prev' ? 'Previous goes' : 'a tap goes'} to what this part holds, and plays`, async () => {
+    const c = await recording([0, SPOKEN[1]]);
+    await c.start(null, 20);
+    await c.at(15); assert.strictEqual(c.end(), true);
+    await until(() => c.chip() === 'Preparing audio', 'waiting');
+    if (how === 'prev') c.click('#reader-np-prev'); else await c.press('a1', 0);
+    await until(() => !c.mp.paused, 'it plays');
+    assert.deepStrictEqual([c.mp.currentTime, c.chip(), c.src()], [10, '', P(0)], how);
+    c.sv.made = SPOKEN.slice(); await wait(800);
+    assert.strictEqual(c.src(), P(0), 'the next part waits for this one\'s end');
+    assert.strictEqual(c.end(), true);
+    await until(() => c.src() === P(SPOKEN[2]), 'then goes on');
+  });
+}
+
+test('parts: Listen on the paragraph the part on now begins with goes back to it', async () => {
+  const c = await recording([0, SPOKEN[1], SPOKEN[2]]);
+  await c.start(null, 30);
+  await c.at(25);
+  assert.deepStrictEqual(c.marked(), ['a2']);
+  c.click('#reader-listen-btn');
+  await until(() => c.mp.currentTime === 0, 'the start');
+  await until(() => c.marked()[0] !== 'a2', 'and its mark');
+});
+
+test('parts: a part that will not load is fetched again; the bar never goes dead', async () => {
+  const c = await recording([0, SPOKEN[1]]);
+  await c.start(null, 20);
+  await c.at(12);
+  c.mp.error = { code: 4 }; c.sv.made = []; c.fire('error');
+  await until(() => c.chip() === 'Preparing audio', 'said');
+  c.sv.made = SPOKEN.slice(); c.mp.error = null;
+  await until(() => c.src() === P(SPOKEN[1]), 'from the paragraph it was in');
+});
+
+test('parts: opened again on the chapter the player holds: the asked part is put on over the old one', async () => {
+  const c = await recording([0, SPOKEN[1]]);
+  c.player.currentId = 'booktts:b1:0'; c.player.data = { streamSrc: '/book/b1/tts/0/part/old/3' };
+  c.click('#reader-listen-btn');
+  await until(() => c.src() === P(0), 'on');
+  assert.deepStrictEqual(c.log.player.filter((x) => x[0] === 'source'), [['source', P(0), 0, false]]);
+});
+
+test('parts: Listen pressed again leaves ONE chain asking for the next part', async () => {
+  const c = await recording([0]);
+  await c.start();
+  c.click('#reader-listen-btn');
+  await wait(50); await c.meta(10);
+  c.sv.made = [0, SPOKEN[1]];
+  const n = c.sv.asked.length;
+  await c.at(5); await wait(30);
+  assert.strictEqual(c.sv.asked.length, n + 1);
 });

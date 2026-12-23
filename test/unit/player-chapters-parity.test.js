@@ -377,7 +377,7 @@ test('v1.41.12 source-lock: the boundary clamp is wired on BOTH media elements a
 test('v1.41.12 source-lock: the ended cascade pre-empts for an armed chapter loop BEFORE the progress-0 reset and loop/advance chain', () => {
   const src = fs.readFileSync(path.join(ROOT, 'public', 'js', 'player.js'), 'utf8');
   const fnStart = src.indexOf('function runEndedCompletionCascade');
-  const body = src.slice(fnStart, fnStart + 2600);
+  const body = src.slice(fnStart, fnStart + 3400);
   const loopBranch = body.indexOf('if (chapterLoop) {');
   const progressReset = body.indexOf('saveProgressToServer(0)');
   assert.ok(loopBranch >= 0 && progressReset > loopBranch,
