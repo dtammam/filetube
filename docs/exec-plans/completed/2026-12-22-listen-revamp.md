@@ -1,12 +1,12 @@
 ---
 plan: listen-revamp
 harness: v2 · full
-branch: feat/v1.417.0-listen-follow-along
+branch: feat/v1.418.0-listen-no-wait
 anchor: outcome
-status: Building
-next: release v1.417.0, then W5
+status: Shipped v1.418.0
+next: Dean's device checks (docs/DEVICE-CHECKS.md)
 design: Dean, 2026-12-22 (intake: "pages turn in alignment with the text being played", "pick a line on the page", "a revamp", "not a super premium experience"); Root rulings below
-gate: release 1 APPROVED r2 @2fc4053ab83a9cea21fccf42c1680e4d89301fb8 (adversary, qa, security-brief)
+gate: release 1 APPROVED r2 @2fc4053ab83a9cea21fccf42c1680e4d89301fb8 (adversary, qa, security-brief); release 2 APPROVED r3 @32823024fa57cd15ef157af8020ffc696af4be4c (adversary, qa, security-brief)
 builder: smart
 ---
 
@@ -171,7 +171,7 @@ follows after that). Another book keeps its audio. (k) Settings > Scan & cache >
 again at its next Listen; videos already converted still start at once.
 (l) Lock the phone a minute before a chapter's end: the next chapter starts behind the lock screen. (m) Desktop, two pages:
 a tap on either page takes the voice there; the arrow keys turn pages and do not skip the audio.
-Listen no wait (v1.418.0): (a) Mid-chapter Listen speaks within ~3 s. (b) It plays through the whole chapter with no
+Listen no wait (v1.418.0; the full list (a)-(g) is in docs/DEVICE-CHECKS.md): (a) Mid-chapter Listen speaks within ~3 s. (b) It plays through the whole chapter with no
 audible gap (note any). (c) Lock screen controls work across the parts. (d) Tap far ahead before it is made: a short wait,
 then it plays from there.
 
@@ -201,7 +201,22 @@ iOS app (no build needed).
 - Breeze facts: received 2026-12-22 (in "What exists today"); note any the build measures differently:
 - Release 1 mutants + suites (counts, both Nodes) + gate:
 - W5 measurements + the chosen shape:
-- Release 2 mutants + suites + gate:
+- Release 2 gate r1 @dc008419ca652ceee9e83fbb081c68a102179220: adversary CHANGES_REQUESTED (0 CRITICAL, 5 WARNING), qa
+  CHANGES_REQUESTED (0, 3), security-brief CHANGES_REQUESTED (0, 1). Nine warnings, all fixed: a part cut while its pieces were
+  deleted lost its end (the pieces now wait for the encode); part encodes had no limit (2 at once, 60 s each, 100 kept); a cleared
+  chapter went in front of a newer ask; the lock screen and mini player knew nothing of a wait (the player now asks the chain);
+  a tap or Previous during a wait was lost; Listen on the part's own first paragraph did not go back to it; a part that would not
+  load left the bar dead; a 3 s outage ended the chapter; rules without a test. Suggestions fixed too, but for those in ROADMAP.
+- Release 2 gate r2 @866ee7582b9567ee2853865bf369c94f8d00d51c: qa APPROVED (0 CRITICAL, 0 WARNING, 2 SUGGESTION), security-brief
+  APPROVED (0, 0, 4), adversary CHANGES_REQUESTED (0, 1, 6; its r1 W1-W5 closed): a file that keeps breaking at one place was
+  reloaded for ever (the count of losses was cleared by the clock, not by getting past the place). Fixed with its test, and two
+  suggestions with it: Play after a failed jump off a broken last part; a part still being encoded is never the one evicted.
+- Release 2 gate r3 (delta only, on Dean's word: "Short round 3"):
+  Gate: APPROVED r3 @32823024fa57cd15ef157af8020ffc696af4be4c - adversary. 0 CRITICAL, 0 WARNING, 3 SUGGESTION. r2 W1 closed by re-run repros.
+  Gate: APPROVED r3 @32823024fa57cd15ef157af8020ffc696af4be4c - qa. 0 CRITICAL, 0 WARNING, 0 SUGGESTION.
+  Gate: APPROVED r3 @32823024fa57cd15ef157af8020ffc696af4be4c - security-brief. 0 CRITICAL, 0 WARNING, 0 new SUGGESTION.
+- Release 2 mutants (after r1, targeted files): 42, 39 red. The three that stay green change nothing that can be seen: a chapter
+  warmed twice (removed and put back), the sleep rule for a wait (a second rule covers it), the reader's `held` at a part's end.
 - W3b / W4: Dean's own yes to R11 by AskUserQuestion. Tests: `reader-read-along` (14, real read.js + page-turn.js +
   read-along.js, the server chunker's timings), `player-listening-bar` (7, real player.js), `read-along`, `books-tts` (R11),
   `rbac-books-enforcement` (permission 403, hidden book 404, nothing deleted). 38 of 38 mutants red on a git archive of
@@ -235,3 +250,50 @@ iOS app (no build needed).
 - Release 1 close-out: `git diff --name-only 2fc4053a..HEAD` = ROADMAP.md and this plan (bookkeeping only, no seat re-check;
   the version, ledger and device checks were in the reviewed tree). The fixes' own test runs were the pre-commit suite (Node
   22) and targeted files; the full suite on Node 22 and 24 over the final code is the PR's CI, required green before the merge.
+
+### Release 2
+
+- W5 part boundaries, raw `<audio>` moved from one 4 s file to the next in its `ended` handler, 30 ms added per request (silence
+  in ms, two boundaries each; desktop builds of both engines, no iPhone): Chromium by URL 35-58, prefetched as a blob 4-26;
+  WebKit by URL 58-59, prefetched 21-26. MP4 (Opus here: no AAC encoder in the box's Chromium), MP3 and WAV alike.
+- W5 synthesis order, simulated from the relay's DOCUMENTED figures (batch of 4, RTF 0.34 alone to 0.19 in a batch; not measured
+  on Breeze), 12 paragraphs of 600 characters = 514 s of speech: first sound today 14.8 s for one paragraph and 177 s for the
+  chapter, which is what Listen waits for; sentence pieces one at a time 4.9 s / 179 s; four at a time 10.9 s / 99 s; eight
+  the same 99 s. So four at a time shortens the chapter (-44%) but DELAYS the first piece, which waits for its batch: the first
+  piece must go alone, and be short (about 100 characters for 3 s), before the rest go four at a time.
+- W5 today's chapter change through the reader and the shared player, both chapters already recorded, ended -> sound (ms, two
+  changes each): Chromium 246, 75; WebKit 247, 1313. Too long for every 30-60 s, so parts do not reuse that path.
+- **W5 decision: (a) parts, as a BRIDGE to the whole chapter.** Not (b): Chromium here answers "maybe" to HLS and the plan
+  forbids hls.js. Not MSE: it is in both desktop engines, but nothing here can show it on a locked iPhone.
+  - The worker makes the chosen block's first short piece alone, then the rest of the chapter from there, then what lies
+    before it. Finished runs of whole paragraphs become parts in the job's work dir; the first part is short (at least 4 s of sound: W7's finding).
+  - When every block is made, the chapter is written exactly as today (`<key>.m4a` + `<key>.blocks.json`), so the cache format,
+    the purge, the sweeps and the boot reconcile keep their shape, and recorded chapters stay valid: no key bump is needed.
+  - The reader plays parts, each prefetched, swapped inside the player in `ended` with the media id unchanged; once the chapter
+    is `ready` it moves to the whole file at the next part boundary, and every seek uses the whole file from then on.
+  - A part carries its own block timings; times in the chapter are unknown until the blocks before are made, so the bar says
+    so instead of guessing.
+  - Unmeasured: a part swap behind a locked iPhone. It is a device check; stop rule (d) applies if it fails there.
+- Release 1: tag v1.417.0 = 1042f167 (Publish green), PR #237 merged b72283ef on Dean's word; its CI ran the full suite on Node
+  22 and 24 over the final code, green.
+- Dean added to release 2 (2026-12-23): the "Preparing audio" text must follow the app's design language; can the fallback voice
+  be prevented? Relay facts from the Musey session (its reading of the relay's code and README, nothing measured): a fallback
+  reply has no marker; the trigger is 20 s without a first byte, queue wait included; a whole-clip reply sends nothing until it is
+  done, a streamed one from about 0.3 s of sound on; streamed requests still batch; a streamed WAV is many small WAV files in a
+  row; a stream that breaks resets. So the pieces are asked for with `stream: true`. The export header that turns the fallback
+  off also queues one request at a time behind live speech, so it is not used.
+- W6: lib/books/tts-plan.js (pure: pieces, order, parts, timelines) and the works in lib/media/transcode.js. A place in a chapter
+  is (block, character), so a chapter cut differently after a restart goes on at the piece that holds it: nothing is lost, at most a sentence is
+  heard twice (measured by the adversary: 76 and 146 characters). One retry per piece for a
+  dropped connection or a 5xx. A chapter that gives way, or fails, keeps its pieces for 10 minutes. The cache key and the finished
+  files are unchanged.
+- W7: js/chapter-parts.js owns the chain (it belongs to the player's item, so it survives leaving the reader); the player asks it
+  at a file's end, before loop, sleep "End of chapter" and advance. The wait shows as the pill at the page's foot, not as a
+  spinner on the bar.
+- Probe `parts` (real reader, worker and routes; a fake relay at the documented pace, 0.07 s a character): the first run gave
+  3040-3051 ms of silence after the title; after the lead rule, first sound 2920 ms (Chromium) and 2473 ms (WebKit), silence at
+  the edges 29, 10 and 42, 55 ms, 9/9 each. Release 1's modes: follow 14/14, bar 12/12, spread 7/7 in each engine.
+- W8: full suite before the gate, both Nodes at once: 22.23.1 13816 pass / 0 fail / 36 skipped; 24.20.0 the same. After that run one
+  rule changed in lib/media/transcode.js (`aim`: going back to a made paragraph makes what follows it next) with its test (red on
+  the old rule, 6/6 green on the new) and two test-only fixes in books-tts-nowait; the full suite over the final code is the PR's CI.
+

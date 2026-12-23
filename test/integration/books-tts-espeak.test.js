@@ -15,6 +15,7 @@ fs.writeFileSync(path.join(binDir, 'espeak-ng'), `#!/usr/bin/env node
 const fs = require('fs');
 const a = process.argv.slice(2);
 if (a.includes('--version')) { console.log('espeak-ng test stub'); process.exit(0); }
+fs.appendFileSync(process.env.DATA_DIR + '/espeak.log', 'start\\n');
 const wi = a.indexOf('-w'); const out = wi >= 0 ? a[wi + 1] : null;
 let t = ''; process.stdin.on('data', (d) => { t += d; });
 process.stdin.on('end', () => {
@@ -24,7 +25,7 @@ process.stdin.on('end', () => {
   buf.write('fmt ', 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
   buf.writeUInt32LE(16000, 24); buf.writeUInt32LE(32000, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
   buf.write('data', 36); buf.writeUInt32LE(dataSize, 40);
-  fs.writeFileSync(out, buf); process.exit(0);
+  setTimeout(() => { fs.writeFileSync(out, buf); fs.appendFileSync(process.env.DATA_DIR + '/espeak.log', JSON.stringify(t) + '\\n'); process.exit(0); }, 30);
 });
 `, { mode: 0o755 });
 fs.writeFileSync(path.join(binDir, 'ffmpeg'), `#!/bin/bash
@@ -42,6 +43,7 @@ const { authenticateFetch } = require('../helpers/auth');
 const booksStore = require('../../lib/books/store');
 const { buildEpub } = require('../helpers/build-zip');
 
+const PARAS = ['one', 'two', 'three'].map((n) => `Paragraph ${n}. ${'It goes on and on, well past any limit. '.repeat(12).trim()}`);
 let server;
 let base;
 let bookId;
@@ -49,7 +51,7 @@ let bookId;
 before(async () => {
   const booksDir = path.join(process.env.DATA_DIR, 'books');
   fs.mkdirSync(booksDir, { recursive: true });
-  fs.writeFileSync(path.join(booksDir, 'e.epub'), buildEpub({ title: 'Espeak', chapters: ['<p>Robotic voice test.</p>'] }));
+  fs.writeFileSync(path.join(booksDir, 'e.epub'), buildEpub({ title: 'Espeak', chapters: ['<p>Robotic voice test.</p>', PARAS.map((p) => `<p>${p}</p>`).join('')] }));
   await updateDatabase(() => booksDb.mutate((db) => { booksStore.ensureBooks(db).folders = [booksDir]; return true; }));
   await scanBooks();
   bookId = Object.keys(booksDb.read().items)[0];
@@ -86,4 +88,15 @@ test('espeak-ng: config reports available with engine espeak-ng, and ensure->rea
   const audio = await fetch(`${base}/book/${bookId}/tts/0`);
   assert.strictEqual(audio.status, 200);
   assert.strictEqual(audio.headers.get('content-type'), 'audio/mp4');
+});
+
+test('v1.418.0: the engines on this machine make whole paragraphs, one at a time', async () => {
+  const log = path.join(process.env.DATA_DIR, 'espeak.log');
+  const status = async () => (await (await fetch(`${base}/api/books/${bookId}/tts/1/status`)).json()).status;
+  await fetch(`${base}/book/${bookId}/tts/1/ensure`, { method: 'POST' });
+  for (const end = Date.now() + 5000; await status() !== 'ready' && Date.now() < end;) await new Promise((r) => setTimeout(r, 40));
+  assert.strictEqual(await status(), 'ready');
+  const lines = fs.readFileSync(log, 'utf8').trim().split('\n').slice(-6);
+  assert.deepStrictEqual(lines.filter((_, i) => i % 2 === 0), ['start', 'start', 'start']);
+  assert.deepStrictEqual(lines.filter((_, i) => i % 2).map((l) => JSON.parse(l).trim()), PARAS);
 });

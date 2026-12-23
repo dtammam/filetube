@@ -5,6 +5,16 @@ carries the version that introduced it. A release appends its checks here instea
 row; a line is deleted when Dean has confirmed it, and a line that fails becomes a bug (in the tracker or
 ROADMAP.md Planned > Bugs). Tracker row #284 points here for its open check (the v1.336 black picture, now the v1.361.0 checks).
 
+## Listen without the wait (v1.418.0)
+
+- [ ] v1.418.0 - (a) Listen in the middle of a chapter not heard yet: it speaks within about 3 seconds. Note the time.
+- [ ] v1.418.0 - (b) Let it play a whole new chapter: no audible gap or repeated word where one part follows another (note any).
+- [ ] v1.418.0 - (c) Tap Listen on a new chapter, lock the phone at once and leave it locked for 3 minutes: it keeps reading across the parts, and play / pause work.
+- [ ] v1.418.0 - (d) While a new chapter is being recorded, turn far ahead and tap a paragraph: Preparing audio, then it plays from there.
+- [ ] v1.418.0 - (e) The voice stays the same for a whole chapter (no fallback voice). If it changes, note the time: the relay's log says why.
+- [ ] v1.418.0 - (f) Leave the reader half a minute into a new chapter: the mini player reads on to the chapter's end.
+- [ ] v1.418.0 - (g) The Preparing audio label is easy to read on paper, sepia and night.
+
 ## Read-along (v1.417.0)
 
 - [ ] v1.417.0 - (a) Listen: the spoken paragraph is highlighted and the page turns on its own at the right time (paper, sepia, night).

@@ -232,13 +232,14 @@ function mountReader({ detail, detailStatus = 200, toc = [], likeOk = true, brok
   win.ui = ui;
   for (const t of READER_TOKENS) doc.documentElement.style.setProperty(t, '#123456');
   // loadScriptOnce resolves for a script already on the page; ePub is the fake below.
-  for (const src of ['/vendor/jszip/jszip.min.js', '/vendor/epubjs/epub.min.js', '/js/page-turn.js', '/js/read-along.js']) {
+  for (const src of ['/vendor/jszip/jszip.min.js', '/vendor/epubjs/epub.min.js', '/js/page-turn.js', '/js/read-along.js', '/js/chapter-parts.js']) {
     const s = doc.createElement('script'); s.setAttribute('src', src); doc.head.appendChild(s);
   }
   // v1.402.0: the real page turn holds the book as a POOL of renditions (page-turn.js, loaded for real);
   // Reduce Motion is emulated so a turn lands in one step (P5) and the place can be read at once.
   win.FileTubePageTurn = require('../../public/js/page-turn.js');
   win.FileTubeReadAlong = require('../../public/js/read-along.js');
+  win.FileTubeChapterParts = require('../../public/js/chapter-parts.js');
   win.matchMedia = (q) => ({ matches: /prefers-reduced-motion: reduce/.test(q), addEventListener: () => {}, removeEventListener: () => {} });
   const pane = doc.getElementById('reader-pane');
   Object.defineProperty(pane, 'clientWidth', { value: 600 });

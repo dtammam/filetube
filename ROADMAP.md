@@ -462,6 +462,20 @@
 
 ### Features
 
+- [ ] **Listen without the wait, follow-ups (v1.418.0)** _(2026-12-23)_: (1) a clip a server's own guard cut short (sound far
+  under 0.025 s a character) is accepted as it is; (2) while a chapter is recorded, the lock screen's scrubber shows the part, not
+  the chapter; (3) synthesis waits while a yt-dlp download runs, for a speech server too, though that costs this machine nothing;
+  (4) a sentence-level highlight: the finished chapter keeps where each piece begins (`cuts` in blocks.json);
+  (5) two people who keep asking for different chapters in turn can keep each other's from getting on (let the first pieces of an
+  ask finish before it gives way again); (6) moving the lock screen's scrubber during a wait moves the ended part, not the voice;
+  (7) gate r2, all rare: one lost answer (a wifi change) while a NEW chapter is prepared ends the listen, as in v1.417.0, and that
+  first wait ends after 2 minutes even behind another chapter (`pollTtsReady`: treat both as the chain does); a chapter asked for
+  during a download waits for the one being made; one that gave way goes ahead of the second of two newer asks; a killed ffmpeg
+  that never closes keeps its encode slot (reject after a grace period); one member can keep both encode slots busy; a WAV whose
+  header says 0 bytes of data is refused when its sound is silence; no test for: no yield in a download, the 100-part limit;
+  (8) gate r3, js/chapter-parts.js: a loss after scrubbing back into the chapter's first paragraph of a whole file put on further in
+  restarts where that file was put on (`spot()`); a fault exactly at a paragraph's edge could still loop (`lostIn` never backwards);
+  no test for: `spot()`'s first block after some sound, the count cleared by a jump.
 - [ ] **Read-along follow-ups (v1.417.0)** _(2026-12-22)_: (1) word-by-word highlight: needs word timing from the TTS server
   (the paragraph is the unit today); (2) leave the reader while it reads: the voice plays on in the mini player to the
   chapter's end and stops there (the next chapter is the reader's to start), and on coming back the highlight returns only when
@@ -1039,10 +1053,27 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 
 ## Shipped
 
+### v1.418.0 - Listen starts right away (2026-12-23)
+
+- Release 2 of the Listen revamp (docs/exec-plans/completed/2026-12-22-listen-revamp.md). Before: no sound until the whole
+  chapter was recorded. Now the chosen paragraph is made first and the chapter plays in parts while the rest is made; when it is
+  complete it is the same one file as always, so recorded chapters stay valid.
+- Speech server: sentence pieces of at most 220 characters, streamed, up to 4 at once (`FILETUBE_TTS_OPENAI_CONCURRENCY`, 1-8)
+  after the first ones go alone. What a listener asks for goes first; a chapter that gives way keeps what it has. espeak-ng and
+  Piper make whole paragraphs, one at a time, and play in parts too.
+- Dean (bundled): "Preparing audio" and "Opening book" are the app's toast surface with the busy ring, not grey text over the
+  page; errors are toasts. The fallback voice: his relay changes voice when a reply sends nothing for 20 s; a streamed reply
+  sends its first sound at once.
+- Measured against a relay modelled on its documented speeds (scripts/read-along-probe.js `parts`, Chromium and WebKit; not on
+  the real one): first sound 2.5-2.9 s, silence at a part's edge 10-55 ms.
+- Gate: adversary + qa + security-brief, r1 nine warnings (a part cut while its pieces were deleted, controls during a wait, a tap
+  lost there, a part that will not load, a short outage, unlimited encodes), r2 one (an endless reload), all fixed; all APPROVED r3
+  @32823024. Suggestions in Planned.
+
 ### v1.417.0 - The book follows the voice (2026-12-22)
 
 - Dean: listening to a book should show where the voice is and keep the page with it. Release 1 of 2; plan:
-  docs/exec-plans/active/2026-12-22-listen-revamp.md (release 2, v1.418.0, removes the wait before a chapter starts).
+  docs/exec-plans/completed/2026-12-22-listen-revamp.md (release 2, v1.418.0, removes the wait before a chapter starts).
 - The paragraph being read is tinted in all page views and themes; the page turns (or jumps) with the voice, mid-paragraph
   when it runs over the foot. A page moved by hand suspends that behind "Back to the voice". Tap a paragraph: the voice goes
   there. Long press while nothing is read: "Read from here".
