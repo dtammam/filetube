@@ -3,10 +3,10 @@ plan: listen-revamp
 harness: v2 · full
 branch: feat/v1.418.0-listen-no-wait
 anchor: outcome
-status: Building
-next: release 2's gate, then v1.418.0
+status: Shipped v1.418.0
+next: Dean's device checks (docs/DEVICE-CHECKS.md)
 design: Dean, 2026-12-22 (intake: "pages turn in alignment with the text being played", "pick a line on the page", "a revamp", "not a super premium experience"); Root rulings below
-gate: release 1 APPROVED r2 @2fc4053ab83a9cea21fccf42c1680e4d89301fb8 (adversary, qa, security-brief)
+gate: release 1 APPROVED r2 @2fc4053ab83a9cea21fccf42c1680e4d89301fb8 (adversary, qa, security-brief); release 2 APPROVED r3 @32823024fa57cd15ef157af8020ffc696af4be4c (adversary, qa, security-brief)
 builder: smart
 ---
 
@@ -211,6 +211,10 @@ iOS app (no build needed).
   APPROVED (0, 0, 4), adversary CHANGES_REQUESTED (0, 1, 6; its r1 W1-W5 closed): a file that keeps breaking at one place was
   reloaded for ever (the count of losses was cleared by the clock, not by getting past the place). Fixed with its test, and two
   suggestions with it: Play after a failed jump off a broken last part; a part still being encoded is never the one evicted.
+- Release 2 gate r3 (delta only, on Dean's word: "Short round 3"):
+  Gate: APPROVED r3 @32823024fa57cd15ef157af8020ffc696af4be4c - adversary. 0 CRITICAL, 0 WARNING, 3 SUGGESTION. r2 W1 closed by re-run repros.
+  Gate: APPROVED r3 @32823024fa57cd15ef157af8020ffc696af4be4c - qa. 0 CRITICAL, 0 WARNING, 0 SUGGESTION.
+  Gate: APPROVED r3 @32823024fa57cd15ef157af8020ffc696af4be4c - security-brief. 0 CRITICAL, 0 WARNING, 0 new SUGGESTION.
 - Release 2 mutants (after r1, targeted files): 42, 39 red. The three that stay green change nothing that can be seen: a chapter
   warmed twice (removed and put back), the sleep rule for a wait (a second rule covers it), the reader's `held` at a part's end.
 - W3b / W4: Dean's own yes to R11 by AskUserQuestion. Tests: `reader-read-along` (14, real read.js + page-turn.js +

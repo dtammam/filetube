@@ -472,7 +472,10 @@
   first wait ends after 2 minutes even behind another chapter (`pollTtsReady`: treat both as the chain does); a chapter asked for
   during a download waits for the one being made; one that gave way goes ahead of the second of two newer asks; a killed ffmpeg
   that never closes keeps its encode slot (reject after a grace period); one member can keep both encode slots busy; a WAV whose
-  header says 0 bytes of data is refused when its sound is silence; no test for: no yield in a download, the 100-part limit.
+  header says 0 bytes of data is refused when its sound is silence; no test for: no yield in a download, the 100-part limit;
+  (8) gate r3, js/chapter-parts.js: a loss after scrubbing back into the chapter's first paragraph of a whole file put on further in
+  restarts where that file was put on (`spot()`); a fault exactly at a paragraph's edge could still loop (`lostIn` never backwards);
+  no test for: `spot()`'s first block after some sound, the count cleared by a jump.
 - [ ] **Read-along follow-ups (v1.417.0)** _(2026-12-22)_: (1) word-by-word highlight: needs word timing from the TTS server
   (the paragraph is the unit today); (2) leave the reader while it reads: the voice plays on in the mini player to the
   chapter's end and stops there (the next chapter is the reader's to start), and on coming back the highlight returns only when
@@ -1063,6 +1066,9 @@ Kept verbatim for the record - the full release story lives in Shipped below.
   sends its first sound at once.
 - Measured against a relay modelled on its documented speeds (scripts/read-along-probe.js `parts`, Chromium and WebKit; not on
   the real one): first sound 2.5-2.9 s, silence at a part's edge 10-55 ms.
+- Gate: adversary + qa + security-brief, r1 nine warnings (a part cut while its pieces were deleted, controls during a wait, a tap
+  lost there, a part that will not load, a short outage, unlimited encodes), r2 one (an endless reload), all fixed; all APPROVED r3
+  @32823024. Suggestions in Planned.
 
 ### v1.417.0 - The book follows the voice (2026-12-22)
 
