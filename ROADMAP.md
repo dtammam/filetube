@@ -465,7 +465,9 @@
 - [ ] **Listen without the wait, follow-ups (v1.418.0)** _(2026-12-23)_: (1) a clip a server's own guard cut short (sound far
   under 0.025 s a character) is accepted as it is; (2) while a chapter is recorded, the lock screen's scrubber shows the part, not
   the chapter; (3) synthesis waits while a yt-dlp download runs, for a speech server too, though that costs this machine nothing;
-  (4) a sentence-level highlight: the finished chapter keeps where each piece begins (`cuts` in blocks.json).
+  (4) a sentence-level highlight: the finished chapter keeps where each piece begins (`cuts` in blocks.json);
+  (5) two people who keep asking for different chapters in turn can keep each other's from getting on (let the first pieces of an
+  ask finish before it gives way again); (6) moving the lock screen's scrubber during a wait moves the ended part, not the voice.
 - [ ] **Read-along follow-ups (v1.417.0)** _(2026-12-22)_: (1) word-by-word highlight: needs word timing from the TTS server
   (the paragraph is the unit today); (2) leave the reader while it reads: the voice plays on in the mini player to the
   chapter's end and stops there (the next chapter is the reader's to start), and on coming back the highlight returns only when

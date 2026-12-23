@@ -1724,15 +1724,17 @@ const TTS_OPENAI_PROBE_TRIES = 3;
 const TTS_OPENAI_BLOCK_TIMEOUT_MS = booksTtsConfig.envPositiveInt(process.env.FILETUBE_TTS_OPENAI_TIMEOUT_MS, 120000, 2147483647);
 // v1.416.0 (R7): the most audio one block may return. Kokoro's 24 kHz mono
 // 16-bit WAV is 48 KB/s, so 64 MB is ~23 minutes for ONE paragraph: far past any
-// real block. It bounds ONE block, not a chapter: a chapter's blocks wait in its
-// work dir until the encode, so a broken server can use up to (blocks x 64 MB)
-// there before the chapter finishes or fails (gate r1 S3/A7; disclosed).
+// real block. It bounds ONE piece, not a chapter: a chapter's pieces wait in its
+// work dir until the encode (and TTS_WORK_KEEP_MS more when it failed or gave way),
+// so a broken server can use up to (pieces x 64 MB) there per chapter (disclosed).
 const TTS_OPENAI_MAX_BYTES = booksTtsConfig.envPositiveInt(process.env.FILETUBE_TTS_OPENAI_MAX_BYTES, 64 * 1024 * 1024, 64 * 1024 * 1024);
 // v1.418.0 (R10): how many pieces a server is asked for at once. espeak-ng and piper run on this machine: always one.
 const TTS_OPENAI_CONCURRENCY = booksTtsConfig.envPositiveInt(process.env.FILETUBE_TTS_OPENAI_CONCURRENCY, 4, 8);
 // v1.418.0: a chapter's parts stay this long after it was finished, stopped or failed: somebody may be playing them. The
 // env override is a TEST hook.
 const TTS_WORK_KEEP_MS = booksTtsConfig.envPositiveInt(process.env.FILETUBE_TTS_WORK_KEEP_MS, 10 * 60 * 1000, 2147483647);
+// v1.418.0: a part is at most a minute of sound, encoded in a second or so. The env override is a TEST hook.
+const TTS_PART_TIMEOUT_MS = booksTtsConfig.envPositiveInt(process.env.FILETUBE_TTS_PART_TIMEOUT_MS, 60 * 1000, 2147483647);
 // v1.416.0 (gate r1 A1/Q1/S1): the most of an ERROR reply we read for the log
 // line; the rest is cancelled unread, so an endless 500 body costs 4 KB.
 const TTS_OPENAI_ERROR_BODY_BYTES = 4096;
@@ -1774,7 +1776,8 @@ function ttsAvailable() {
 
 // ---- v1.38.0 TTS "Listen from Here" synthesis worker ------------------------
 //
-// Single-worker serialized FIFO (mirrors the audio-extract queue's shape): one
+// Single worker, serialized (the audio-extract queue's shape, but what a listener
+// asks for goes to the front and the chapter in progress gives way, v1.418.0): one
 // chapter at a time, engine + ffmpeg SPAWNED PER JOB and gone after (RAM-light
 // by architecture), synthesizing on demand + exactly one chapter ahead, and
 // DEFERRING while a yt-dlp download/poll is active (Dean's less-spiky choice).
@@ -1847,6 +1850,7 @@ const ttsRerecord = new Set();
 // bookId: the one book that was cleared, or null for all. A chapter being made right now has the old voice in it: it is
 // thrown away and started again (its files are not there yet, so the clear could not see it).
 let ttsRunning = null; // the job in progress
+let ttsAsks = 0; // counts what listeners asked for: job.asked, 0 for a chapter nobody asked for yet
 function narrationRerecordLater(keys, bookId) {
   for (const key of keys) ttsRerecord.add(key);
   const cleared = (job) => bookId === null || job.bookId === bookId;
@@ -1882,7 +1886,7 @@ function queueChapterTts(bookId, spineIndex, prefetch = false, from = 0) {
   const same = (j) => j.bookId === bookId && j.spineIndex === idx && j.key === key;
   if (ttsRunning && same(ttsRunning) && !ttsRunning.stale) {
     if (prefetch) return { status: 'pending', key };
-    Object.assign(ttsRunning, { prefetch: false, from, yield: false });
+    Object.assign(ttsRunning, { prefetch: false, from, yield: false, asked: (ttsAsks += 1) });
     const work = chapterWorks.find(key);
     if (work) chapterWorks.aim(work, from);
     return { status: 'pending', key };
@@ -1890,11 +1894,13 @@ function queueChapterTts(bookId, spineIndex, prefetch = false, from = 0) {
   const at = ttsQueue.findIndex(same);
   if (at < 0 || !prefetch) {
     if (at >= 0) ttsQueue.splice(at, 1);
-    const job = { bookId, spineIndex: idx, key, prefetch, from };
+    const job = { bookId, spineIndex: idx, key, prefetch, from, asked: prefetch ? 0 : (ttsAsks += 1) };
     if (prefetch) ttsQueue.push(job);
     else {
       ttsQueue.unshift(job);
-      if (ttsRunning) { ttsRunning.yield = true; chapterWorks.stop(ttsRunning.key); }
+      if (ttsRunning && !(ytdlp.isHeavyJobActive && ytdlp.isHeavyJobActive())) { // during a download nothing new starts, so nothing gives way
+        ttsRunning.yield = true; chapterWorks.stop(ttsRunning.key);
+      }
     }
     setTtsStatus(bookId, idx, { status: 'pending', key });
   }
@@ -1902,10 +1908,12 @@ function queueChapterTts(bookId, spineIndex, prefetch = false, from = 0) {
   return { status: 'pending', key };
 }
 
+// A chapter that goes back into the queue is the next one, but behind a chapter somebody asked for after it.
+function behindNewerAsk(job) { return ttsQueue.length && ttsQueue[0].asked > job.asked ? 1 : 0; }
 function processTtsQueue() {
   if (ttsBusy || ttsQueue.length === 0) return;
   // Defer (do NOT dequeue) while a download/poll is in flight -- re-arm a short,
-  // unref'd timer and try again. A synth already in progress is never killed;
+  // unref'd timer and try again. A synth already in progress is not stopped for a download;
   // only the NEXT dequeue waits. One-directional: downloads never wait for TTS.
   if (ytdlp.isHeavyJobActive && ytdlp.isHeavyJobActive()) {
     setTimeout(processTtsQueue, TTS_DEFER_POLL_MS).unref();
@@ -1920,11 +1928,11 @@ function processTtsQueue() {
       ttsRunning = null;
       if (result && result.ok) ttsRerecord.delete(job.key); // made since the clear: it has today's voice
       if (result && result.stale && !ttsQueue.some((j) => j.bookId === job.bookId && j.spineIndex === job.spineIndex)) {
-        ttsQueue.unshift({ ...job, stale: false, yield: false });
+        ttsQueue.splice(behindNewerAsk(job), 0, { ...job, stale: false, yield: false });
         setTtsStatus(job.bookId, job.spineIndex, { status: 'pending', key: job.key });
       }
       if (result && result.yielded) { // right behind the chapter it gave way to
-        if (!ttsQueue.some((j) => j.key === job.key)) ttsQueue.splice(job.yield ? 1 : 0, 0, { ...job, yield: false });
+        if (!ttsQueue.some((j) => j.key === job.key)) ttsQueue.splice(behindNewerAsk(job), 0, { ...job, yield: false });
         setTtsStatus(job.bookId, job.spineIndex, { status: 'pending', key: job.key });
       }
       // One chapter ahead: only after a USER-requested job (not a prefetch —
@@ -1991,10 +1999,11 @@ async function ttsReadCapped(res, limit) {
 // built from a status code, an error name and the scrubbed body: never the key.
 // stop (v1.418.0): an AbortSignal; the listener asked for something else.
 // It asks for a STREAMED reply: a server in front of the engine may give up on one that sends nothing until the clip is
-// done, and answer in another voice (Dean's relay: 20 s). A server that refuses the field is asked without it from then on.
-let ttsOpenAiStreams = true;
+// done, and answer in another voice (Dean's relay: 20 s). A server that refuses the field is asked without it for a while.
+const TTS_PLAIN_FOR_MS = 10 * 60 * 1000;
+let ttsOpenAiPlainUntil = 0;
 async function synthesizeOpenAiBlock(text, wavPath, rate, stop) {
-  const streamed = ttsOpenAiStreams;
+  const streamed = Date.now() >= ttsOpenAiPlainUntil;
   const req = booksTtsEngine.buildOpenAiSpeechRequest({
     url: ttsConfig.openaiUrl, model: ttsConfig.openaiModel, voice: ttsConfig.openaiVoice,
     key: ttsConfig.openaiKey, text, rate, stream: streamed,
@@ -2066,11 +2075,11 @@ async function synthesizeOpenAiBlock(text, wavPath, rate, stop) {
 
 // The same piece without `stream`. Only when THAT works was the field the trouble (not, say, an unknown voice).
 async function synthesizeOpenAiPlain(text, wavPath, rate, stop) {
-  ttsOpenAiStreams = false;
+  ttsOpenAiPlainUntil = Date.now() + TTS_PLAIN_FOR_MS;
   try {
     await synthesizeOpenAiBlock(text, wavPath, rate, stop);
   } catch (err) {
-    ttsOpenAiStreams = true;
+    ttsOpenAiPlainUntil = 0;
     throw err;
   }
 }
@@ -2106,14 +2115,16 @@ function synthesizeBlock(text, wavPath, rate, stop) {
   });
 }
 
-function runFfmpeg(args) {
+// timeoutMs: an encode that hangs is killed and counts as failed (0 = no limit).
+function runFfmpeg(args, timeoutMs = 0) {
   return new Promise((resolve, reject) => {
     let proc;
     try { proc = spawn('ffmpeg', args); } catch (err) { reject(err); return; }
+    const timer = timeoutMs > 0 ? setTimeout(() => proc.kill('SIGKILL'), timeoutMs) : null;
     let stderrTail = '';
     proc.stderr.on('data', (d) => { stderrTail = (stderrTail + d.toString()).slice(-2048); });
-    proc.on('error', reject);
-    proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}: ${stderrTail.trim()}`))));
+    proc.on('error', (err) => { clearTimeout(timer); reject(err); });
+    proc.on('close', (code) => { clearTimeout(timer); if (code === 0) resolve(); else reject(new Error(`ffmpeg exited ${code}: ${stderrTail.trim()}`)); });
   });
 }
 
@@ -2390,7 +2401,7 @@ const {
   ROKU_COMPAT_DIR, ROKU_COMPAT_CACHE_MAX_BYTES, rokuCompatLib, rokuCompatRenditionPath,
   readRokuCompatSidecar, writeRokuCompatSidecar, probeForRokuCompat, configuredLibraryRoots,
   TTS_CACHE_DIR, booksDb, booksStore, booksTtsChunk, booksTtsEngine, booksTtsPlan, booksZip,
-  TTS_WORK_KEEP_MS, ttsConcurrency: ttsConfig.engine === 'openai' ? TTS_OPENAI_CONCURRENCY : 1, ttsSplitsText: ttsConfig.engine === 'openai',
+  TTS_WORK_KEEP_MS, TTS_PART_TIMEOUT_MS, ttsConcurrency: ttsConfig.engine === 'openai' ? TTS_OPENAI_CONCURRENCY : 1, ttsSplitsText: ttsConfig.engine === 'openai',
   resolveTtsChapter, runFfmpeg, setTtsStatus, synthesizeBlock, ttsBlocksPath, ttsM4aPath, ttsSettings, wavDurationSec,
   ffmpegIsAvailable: () => ffmpegAvailable,
 });

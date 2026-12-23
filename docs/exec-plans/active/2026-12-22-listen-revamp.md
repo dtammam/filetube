@@ -201,7 +201,14 @@ iOS app (no build needed).
 - Breeze facts: received 2026-12-22 (in "What exists today"); note any the build measures differently:
 - Release 1 mutants + suites (counts, both Nodes) + gate:
 - W5 measurements + the chosen shape:
-- Release 2 mutants + suites + gate:
+- Release 2 gate r1 @dc008419ca652ceee9e83fbb081c68a102179220: adversary CHANGES_REQUESTED (0 CRITICAL, 5 WARNING), qa
+  CHANGES_REQUESTED (0, 3), security-brief CHANGES_REQUESTED (0, 1). Nine warnings, all fixed: a part cut while its pieces were
+  deleted lost its end (the pieces now wait for the encode); part encodes had no limit (2 at once, 60 s each, 100 kept); a cleared
+  chapter went in front of a newer ask; the lock screen and mini player knew nothing of a wait (the player now asks the chain);
+  a tap or Previous during a wait was lost; Listen on the part's own first paragraph did not go back to it; a part that would not
+  load left the bar dead; a 3 s outage ended the chapter; rules without a test. Suggestions fixed too, but for those in ROADMAP.
+- Release 2 mutants (after r1, targeted files): 42, 39 red. The three that stay green change nothing that can be seen: a chapter
+  warmed twice (removed and put back), the sleep rule for a wait (a second rule covers it), the reader's `held` at a part's end.
 - W3b / W4: Dean's own yes to R11 by AskUserQuestion. Tests: `reader-read-along` (14, real read.js + page-turn.js +
   read-along.js, the server chunker's timings), `player-listening-bar` (7, real player.js), `read-along`, `books-tts` (R11),
   `rbac-books-enforcement` (permission 403, hidden book 404, nothing deleted). 38 of 38 mutants red on a git archive of
@@ -251,7 +258,7 @@ iOS app (no build needed).
 - **W5 decision: (a) parts, as a BRIDGE to the whole chapter.** Not (b): Chromium here answers "maybe" to HLS and the plan
   forbids hls.js. Not MSE: it is in both desktop engines, but nothing here can show it on a locked iPhone.
   - The worker makes the chosen block's first short piece alone, then the rest of the chapter from there, then what lies
-    before it. Finished runs of whole paragraphs become parts in the job's work dir; the first part is as short as possible.
+    before it. Finished runs of whole paragraphs become parts in the job's work dir; the first part is short (at least 4 s of sound: W7's finding).
   - When every block is made, the chapter is written exactly as today (`<key>.m4a` + `<key>.blocks.json`), so the cache format,
     the purge, the sweeps and the boot reconcile keep their shape, and recorded chapters stay valid: no key bump is needed.
   - The reader plays parts, each prefetched, swapped inside the player in `ended` with the media id unchanged; once the chapter

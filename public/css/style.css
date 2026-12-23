@@ -8069,7 +8069,7 @@ body[data-view="home"] .modern-select { display: inline-flex; }
     }
     .reader-tap-prev { left: 0; }
     .reader-tap-next { right: 0; }
-    /* the status layer: a plain line, a ui-state (a book that cannot open), or the
+    /* the status layer: the "Opening book" pill, a ui-state (a book that cannot open), or the
        "Tap to start listening" button (v1.38.4: the whole pane stays the tap target
        when iOS blocks autoplay - read.js listens on this layer) */
     .reader-status {

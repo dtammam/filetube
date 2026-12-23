@@ -298,7 +298,7 @@ Stats > About shows the engine as "OpenAI-compatible server".
 A chapter is asked for in pieces of at most 220 characters, cut at sentences,
 starting with the paragraph you chose, and plays while the rest is made. Each
 request has `"stream": true`; a server that refuses the field (HTTP 400 or 422)
-is asked without it from then on. The reply may be one WAV or several small WAV
+is asked without it for the next 10 minutes. The reply may be one WAV or several small WAV
 files one after another.
 
 A Kokoro-FastAPI example, next to FileTube in the same compose file:

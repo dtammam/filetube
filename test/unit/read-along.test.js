@@ -136,3 +136,8 @@ test('raSeekTarget: a block after the last spoken one never lands on the end of 
   assert.strictEqual(ra.raSeekTarget(null, 5), 5);
   assert.strictEqual(ra.raSeekTarget(spoken, null), null);
 });
+
+test('raPlaceSec: a place inside a paragraph is the last cut at or before it', () => {
+  const blocks = [{ blockIndex: 1, startSec: 4, cuts: [[0, 4], [90, 9], [180, 14]] }, { blockIndex: 2, startSec: 20 }];
+  assert.deepStrictEqual([[1, 0], [1, 89], [1, 90], [1, 200], [2, 50], [7, 0]].map(([block, char]) => ra.raPlaceSec(blocks, { block, char })), [4, 4, 9, 14, 20, 0]);
+});

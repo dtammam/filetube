@@ -13,12 +13,21 @@ const http = require('node:http');
 const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'filetube-fake-nowait-'));
 fs.writeFileSync(path.join(binDir, 'ffmpeg'), `#!/bin/bash
 if [[ "$1" == "-version" ]]; then echo "ffmpeg test stub"; exit 0; fi
-head -c 256 /dev/zero > "\${@: -1}"; exit 0
+out="\${@: -1}"
+echo "$out" >> "$DATA_DIR/encodes.log"
+while [[ -e "$DATA_DIR/hold-all" || ( -e "$DATA_DIR/hold-parts" && "$out" == */part*.m4a ) ]]; do sleep 0.02; done
+size=256 # as the real one: a listed file that is gone is passed over, and the encode still ends well, shorter
+while IFS= read -r f; do [[ -e "$f" ]] || size=1; done < <(for a in "$@"; do [[ "$a" == *.txt ]] && sed -n "s/^file '\\(.*\\)'$/\\1/p" "$a"; done)
+head -c $size /dev/zero > "$out"; exit 0
 `, { mode: 0o755 });
 process.env.PATH = `${binDir}${path.delimiter}${process.env.PATH}`;
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'filetube-nowait-'));
 process.env.FILETUBE_TTS_ENGINE = 'openai';
 process.env.FILETUBE_TTS_OPENAI_VOICE = 'musey';
+const KEY = 'sk-CANARY-nowait';
+process.env.FILETUBE_TTS_OPENAI_KEY = KEY;
+process.env.FILETUBE_TTS_WORK_KEEP_MS = '4000'; // production is 10 minutes
+process.env.FILETUBE_TTS_PART_TIMEOUT_MS = '2500'; // production is 60 s
 
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert');
@@ -34,6 +43,7 @@ function wav(seconds) {
 
 let auto = false;       // answer at once
 let refuseStream = false;
+let refuse = null;      // { status, times }: answer this many requests with it, echoing the Authorization header
 let breakNext = 0;      // drop this many replies half way
 let open = [];          // { text, res } not answered yet
 let asked = [];         // every request body, in order
@@ -47,6 +57,7 @@ const fake = http.createServer((req, res) => {
     if (!body.input) { res.end('{}'); return; }
     asked.push(body);
     if (refuseStream && body.stream) { res.writeHead(400); res.end('unknown field: stream'); return; }
+    if (refuse && refuse.times > 0) { refuse.times -= 1; res.writeHead(refuse.status); res.end(`no; you sent ${req.headers.authorization}`); return; }
     const job = { text: body.input, res };
     open.push(job);
     most = Math.max(most, open.length);
@@ -67,10 +78,10 @@ function answer(job) {
 
 const LINE = 'The tide had gone out further than anyone in the village could remember. '; // 73 characters
 const para = (name) => `${name} starts here. ${LINE.repeat(5).trim()}`; // 3 pieces or so
-const CHAPTERS = 20;
+const CHAPTERS = 44;
 const PARAS = ['alpha', 'bravo', 'cedar', 'delta', 'ember'];
 
-let server; let base; let bookId; let srv;
+let server; let base; let bookId; let otherId; let srv; let member;
 before(async () => {
   await new Promise((resolve) => fake.listen(0, '127.0.0.1', resolve));
   process.env.FILETUBE_TTS_OPENAI_URL = `http://127.0.0.1:${fake.address().port}/v1`;
@@ -79,12 +90,18 @@ before(async () => {
   fs.mkdirSync(booksDir, { recursive: true });
   const chapters = Array.from({ length: CHAPTERS }, (_, c) => PARAS.map((n) => `<p>${para(`${n}${c}`)}</p>`).join(''));
   fs.writeFileSync(path.join(booksDir, 'b.epub'), require('../helpers/build-zip').buildEpub({ title: 'NoWait', chapters }));
-  await srv.updateDatabase(() => srv.booksDb.mutate((db) => { require('../../lib/books/store').ensureBooks(db).folders = [booksDir]; return true; }));
+  fs.mkdirSync(path.join(process.env.DATA_DIR, 'books2'));
+  fs.writeFileSync(path.join(process.env.DATA_DIR, 'books2', 'o.epub'), require('../helpers/build-zip').buildEpub({ title: 'Other', chapters: PARAS.slice(0, 2).map((n) => `<p>${para(`${n}Other`)}</p>`) }));
+  await srv.updateDatabase(() => srv.booksDb.mutate((db) => { require('../../lib/books/store').ensureBooks(db).folders = [booksDir, path.join(process.env.DATA_DIR, 'books2')]; return true; }));
   await srv.scanBooks();
-  bookId = Object.keys(srv.booksDb.read().items)[0];
+  const items = Object.values(srv.booksDb.read().items);
+  bookId = items.find((i) => i.filePath.endsWith('b.epub')).id;
+  otherId = items.find((i) => i.filePath.endsWith('o.epub')).id;
   await new Promise((resolve) => { server = srv.app.listen(0, '127.0.0.1', resolve); });
   base = `http://127.0.0.1:${server.address().port}`;
   require('../helpers/auth').authenticateFetch(server, base);
+  member = srv.__mintTestSession({ username: 'nowaitmember', role: 'member' });
+  srv.userStore.setRestrictions(member.user.id, [{ kind: 'path', value: booksDir }]);
   await until(async () => (await (await fetch(`${base}/api/books/tts/config`)).json()).available);
 });
 after(async () => {
@@ -97,12 +114,17 @@ after(async () => {
 });
 // Nothing of one test is still being made in the next: let the queue run dry.
 beforeEach(async () => {
-  auto = true;
+  for (const f of ['hold-all', 'hold-parts']) fs.rmSync(flag(f), { force: true });
+  auto = true; refuse = null;
   for (const j of open.slice()) answer(j);
-  await until(() => { const rows = Object.values(srv.booksDb.parts.audio.get(bookId) || {}); return rows.every((r) => r.status === 'ready' || r.status === 'failed') && !open.length; });
+  await until(() => { const rows = [bookId, otherId].flatMap((b) => Object.values(srv.booksDb.parts.audio.get(b) || {})); return rows.every((r) => r.status === 'ready' || r.status === 'failed') && !open.length; });
   auto = false; refuseStream = false; breakNext = 0; asked = []; gaveUp = []; most = 0;
 });
 
+const flag = (name) => path.join(process.env.DATA_DIR, name);
+const hold = (name) => fs.writeFileSync(flag(name), '');
+const release = (name) => fs.rmSync(flag(name));
+const partEncodes = () => fs.readFileSync(flag('encodes.log'), 'utf8').split('\n').filter((l) => /\/part\d+\.m4a/.test(l)).length;
 async function until(fn, what = 'condition', ms = 8000) {
   for (const end = Date.now() + ms; ;) {
     const v = await fn();
@@ -139,6 +161,11 @@ test('Listen from the middle: that paragraph is made first, alone and short, and
   const audio = await fetch(`${base}/book/${bookId}/tts/0/part/${part.work}/${part.from}`, { headers: { Range: 'bytes=0-9' } });
   assert.deepStrictEqual([audio.status, audio.headers.get('content-type'), audio.headers.get('content-range')], [206, 'audio/mp4', 'bytes 0-9/256']);
   await audio.arrayBuffer();
+  const partUrl = `${base}/book/${bookId}/tts/0/part/${part.work}/${part.from}`;
+  for (const url of [partUrl, `${base}/api/books/${bookId}/tts/0/next?block=2`]) {
+    assert.strictEqual((await fetch(url)).status, 200);
+    assert.strictEqual((await fetch(url, { headers: { Cookie: member.cookie } })).status, 404, 'a member who may not see the book');
+  }
   for (const bad of [`${part.work}/${part.from + 1}`, `nope/${part.from}`, `${part.work}/x`, `${part.work}/..%2f..`]) {
     assert.strictEqual((await fetch(`${base}/book/${bookId}/tts/0/part/${bad}`)).status, 404, bad);
   }
@@ -278,7 +305,123 @@ test('narration cleared while a chapter waits its turn: none of its old sound is
   assert.strictEqual(asked.filter((b) => b.input === old).length, 2);
 });
 
-test('a server that refuses `stream` is asked without it, from then on', async () => {
+// ---- gate r1 ----
+test('a refusal that is not about `stream` leaves it on; no refusal is asked again; the key is in no log line and no answer', async () => {
+  const said = []; const real = console.error;
+  console.error = (...a) => said.push(a.map((x) => (x instanceof Error ? x.stack : String(x))).join(' '));
+  try {
+    refuse = { status: 400, times: 99 };
+    await ensure(20);
+    const row = await until(async () => { const r = await json(`/api/books/${bookId}/tts/20/status`); return r.status === 'failed' && r; }, 'failed');
+    const n = asked.length;
+    assert.ok(n <= 2);
+    assert.ok(said.some((l) => /returned HTTP 400: no; you sent Bearer \[redacted\]/.test(l)), said.join('|'));
+    assert.ok(![...said, JSON.stringify(row), JSON.stringify(await next(20, 'block=0')), JSON.stringify(srv.booksDb.parts.audio.get(bookId))].some((l) => l.includes(KEY)));
+    refuse = null; auto = true;
+    await ensure(20); await ready(20);
+    assert.strictEqual(asked[n].stream, true, 'the voice was refused, not the field');
+  } finally { console.error = real; }
+});
+
+test('a 500 is asked once more, a 404 is not', async () => {
+  refuse = { status: 500, times: 1 };
+  await ensure(22);
+  await held(1);
+  assert.deepStrictEqual([asked.length, asked[0].input === asked[1].input], [2, true]);
+  auto = true; answer(open[0]); await ready(22);
+  await until(async () => (await json(`/api/books/${bookId}/tts/23/status`)).status === 'ready', 'the one ahead');
+  asked = []; refuse = { status: 404, times: 99 };
+  await ensure(24);
+  await until(async () => (await json(`/api/books/${bookId}/tts/24/status`)).status === 'failed', 'failed');
+  assert.strictEqual(asked.length, 1);
+});
+
+test('a part being cut when the chapter gets ready keeps its pieces to the end: nothing of its sound is missing', async () => {
+  await ensure(26);
+  await held(1); answer(open[0]);
+  await held(1);
+  hold('hold-parts');
+  const n = partEncodes();
+  const asking = next(26, 'block=0');
+  await until(() => partEncodes() === n + 1, 'the encode began');
+  auto = true; for (const j of open.slice()) answer(j);
+  await ready(26);
+  release('hold-parts');
+  const { part } = await asking;
+  const res = await fetch(`${base}/book/${bookId}/tts/26/part/${part.work}/${part.from}`);
+  assert.strictEqual((await res.arrayBuffer()).byteLength, 256);
+  const dir = fs.readdirSync(path.join(process.env.DATA_DIR, 'tts-cache')).find((f) => f.endsWith(part.work));
+  await until(() => !fs.readdirSync(path.join(process.env.DATA_DIR, 'tts-cache', dir)).some((f) => f.endsWith('.wav')), 'and then the pieces go');
+});
+
+test('however many places are asked for at once, two parts are cut at a time; one that hangs is killed and asked again', async () => {
+  await ensure(28);
+  while (asked.length < 9) { await until(() => open.length, 'a request'); answer(open[0]); await new Promise((r) => setTimeout(r, 5)); }
+  hold('hold-parts');
+  const n = partEncodes();
+  const all = Promise.all([0, 1].flatMap((b) => [0, 120, 240].map((c) => next(28, `block=${b}&char=${c}`))));
+  await until(() => partEncodes() === n + 2, 'two');
+  await new Promise((r) => setTimeout(r, 200));
+  assert.strictEqual(partEncodes(), n + 2);
+  assert.ok((await all).every((r) => r.part === null && r.status === 'processing'), 'the others hear "nothing yet"; the stuck two were killed');
+  release('hold-parts');
+  assert.ok((await next(28, 'block=0')).part);
+});
+
+test('a chapter that goes on after giving way keeps its pieces for as long as it takes', async () => {
+  await ensure(30);
+  await held(1); answer(open[0]); await held(1);
+  await ensure(32);
+  await until(() => /^alpha32/.test(texts()[0] || ''), 'chapter 32');
+  while ((await json(`/api/books/${bookId}/tts/32/status`)).status !== 'ready') { if (open.length) answer(open[0]); await new Promise((r) => setTimeout(r, 5)); }
+  await until(() => open.length && para('alpha30').includes(open[0].text), 'chapter 30 goes on');
+  await new Promise((r) => setTimeout(r, 4300)); // past FILETUBE_TTS_WORK_KEEP_MS
+  assert.ok((await next(30, 'block=0')).part);
+});
+
+test('warming the chapter being made changes nothing in it; one warmed twice is made once, and at once when it is asked for', async () => {
+  await ensure(34, '?block=2');
+  await held(1);
+  await ensure(34, '?ahead=1'); await ensure(36, '?ahead=1'); await ensure(36, '?ahead=1');
+  await new Promise((r) => setTimeout(r, 60));
+  assert.deepStrictEqual([texts().length, /^cedar34/.test(texts()[0]), gaveUp], [1, true, []]);
+  await ensure(36);
+  await until(() => /^alpha36/.test(texts()[0] || ''), 'now');
+  auto = true; for (const j of open.slice()) answer(j);
+  await ready(36); await ready(34);
+  assert.strictEqual(asked.filter((b) => /^alpha36/.test(b.input)).length, 1);
+});
+
+test('a clear ends the requests in flight, and leaves what another book has', async () => {
+  const other = (q, o) => json(`/book/${otherId}/tts/0/ensure${q}`, o);
+  await other('', { method: 'POST' });
+  await held(1); const kept = open[0].text; answer(open[0]); await held(1);
+  await ensure(38);
+  await until(() => /^alpha38/.test(texts()[0] || ''), 'chapter 38');
+  gaveUp = []; const was = open[0].text;
+  await fetch(`${base}/api/books/${bookId}/narration`, { method: 'DELETE' });
+  await until(() => gaveUp.includes(was), 'given up');
+  auto = true; for (const j of open.slice()) answer(j);
+  await ready(38);
+  await until(async () => (await json(`/api/books/${otherId}/tts/0/status`)).status === 'ready', 'the other book');
+  assert.strictEqual(asked.filter((b) => b.input === kept).length, 1);
+});
+
+test('cleared in its last encode, then another chapter asked for: that one first', async () => {
+  auto = true; hold('hold-all');
+  await ensure(40);
+  await until(() => /tts-cache\/[0-9a-f]+\.m4a\.tmp\.m4a\n$/.test(fs.readFileSync(flag('encodes.log'), 'utf8')) && asked.some((b) => /^ember40/.test(b.input)) && !open.length, 'the last encode');
+  await fetch(`${base}/api/books/${bookId}/narration`, { method: 'DELETE' });
+  await ensure(42);
+  asked = [];
+  release('hold-all');
+  await ready(42); await ready(40);
+  const firsts = asked.map((b) => b.input).filter((t) => /^alpha/.test(t)).map((t) => t.split(' ')[0]);
+  assert.deepStrictEqual(firsts.slice(0, 2), ['alpha42', 'alpha40']);
+});
+
+// Last: `stream` stays off for a while after it.
+test('a server that refuses `stream` is asked without it, and not asked again for a while', async () => {
   auto = true; refuseStream = true;
   await fetch(`${base}/api/books/${bookId}/narration`, { method: 'DELETE' });
   await ensure(7);

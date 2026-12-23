@@ -149,3 +149,9 @@ test('joinWavs: small WAV files in a row become one with all their sound; a sing
   assert.strictEqual(joinWavs(Buffer.from('not a wav')), null);
   assert.throws(() => joinWavs(Buffer.concat([one([1, 2]), one([3, 4], { rate: 22050 })])), /changed its audio format/);
 });
+
+test('joinWavs: a clip in absurdly many chunks is refused, not worked through', () => {
+  const head = Buffer.alloc(12); head.write('RIFF', 0); head.write('WAVE', 8);
+  const empty = Buffer.alloc(8); empty.write('data', 0);
+  assert.throws(() => eng.joinWavs(Buffer.concat([head, ...Array(20001).fill(empty)])), /too many pieces/);
+});

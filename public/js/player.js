@@ -3515,9 +3515,17 @@ if (typeof module !== 'undefined' && module.exports) {
   // background playback -- see the original watch.js comment this preserves.
   // Deliberately un-gated by FULL/DOCKED (a docked player playing in the
   // background should still keep the lock-screen surface accurate).
+  // v1.418.0: an item that comes in parts may be waiting for its next one (js/chapter-parts.js). Then the element is an ended
+  // file, and play or pause is about the wait. what: 'play' | 'pause' | 'toggle' | null (only asks). -> null = no wait: the
+  // element's own business; true / false = answered, and whether sound is wanted.
+  function sourceTransport(what) {
+    return currentData && typeof currentData.onTransport === 'function' ? currentData.onTransport(what) : null;
+  }
+
   function setPlaybackState(playbackState) {
     if (!('mediaSession' in navigator)) return;
     if (nativeActive()) return; // v1.397.0
+    if (playbackState === 'paused' && sourceTransport(null) === true) playbackState = 'playing'; // sound is on its way
     try { navigator.mediaSession.playbackState = playbackState; } catch (_) {}
   }
 
@@ -3709,6 +3717,7 @@ if (typeof module !== 'undefined' && module.exports) {
   function playActiveMedia() {
     var el = activeMediaElement();
     if (!el) return;
+    if (sourceTransport('play') !== null) return Promise.resolve();
     // The lock-screen tap IS the user gesture iOS needs to resume audio
     // output for a previously-paused/backgrounded element.
     // v1.161.3 (Dean): claim 'playing' ONLY if the resume actually succeeded.
@@ -3728,6 +3737,7 @@ if (typeof module !== 'undefined' && module.exports) {
   function pauseActiveMedia() {
     var el = activeMediaElement();
     if (!el) return;
+    if (sourceTransport('pause') !== null) return;
     // F1 (two-reviewer gate, v1.27.1 post-release): a lock-screen/Control-
     // Center Pause tap is an EXPLICIT, real user pause -- but it necessarily
     // arrives while `document.visibilityState === 'hidden'` (that's the
@@ -7408,7 +7418,8 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function updatePlayPauseUI() {
     if (!ppBtn || !mediaPlayer) return;
-    var playing = !mediaPlayer.paused && !mediaPlayer.ended;
+    var wait = sourceTransport(null);
+    var playing = wait === null ? !mediaPlayer.paused && !mediaPlayer.ended : wait;
     ppBtn.classList.toggle('is-playing', playing);
     ppBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
     ppBtn.setAttribute('aria-pressed', playing ? 'true' : 'false');
@@ -7422,6 +7433,7 @@ if (typeof module !== 'undefined' && module.exports) {
     // stamp it so handlePossibleIOSPrePauseHandoff never arms a pre-pause
     // candidate for the pause it causes.
     lastUserGestureAt = Date.now();
+    if (sourceTransport('toggle') !== null) return;
     if (mediaPlayer.paused) {
       var gen = loadGeneration;
       mediaPlayer.play().catch(function (err) {
@@ -7881,7 +7893,7 @@ if (typeof module !== 'undefined' && module.exports) {
   function checkSleepTimer() {
     if (!sleepTimer || sleepTimer.at === null || Date.now() < sleepTimer.at) return;
     var el = activeMediaElement();
-    if (sleepBetween && (!el || el.paused)) return;
+    if ((sleepBetween || sourceTransport(null) === true) && (!el || el.paused)) return;
     clearSleepTimer();
     if (!el || el.paused) return;
     if (!volumeSettable || el !== mediaPlayer) { pauseActiveMedia(); return; } // iOS: a page cannot set the volume
@@ -11588,6 +11600,8 @@ if (typeof module !== 'undefined' && module.exports) {
       if (play !== false) mediaPlayer.play().catch(function () {});
       return true;
     },
+    // The chain of parts began or ended a wait, or play / pause was pressed during one.
+    transportChanged: function () { var wait = sourceTransport(null); if (wait !== null) setPlaybackState(wait ? 'playing' : 'paused'); updatePlayPauseUI(); },
     getSource: function () { return (currentId && currentData && currentData.streamSrc) || null; },
     getSleepTimer: function () { return sleepTimer ? sleepTimer.choice : 'off'; },
     seek: function (sec) { if (typeof sec === 'number' && isFinite(sec) && sec >= 0) seekActiveMedia(sec, false); },
@@ -11614,7 +11628,7 @@ if (typeof module !== 'undefined' && module.exports) {
         id: currentId || null,
         position: el ? Math.max(0, currentAbsTime() || 0) : 0,
         duration: dur,
-        playing: !!(el && !el.paused && !el.ended),
+        playing: sourceTransport(null) === true || !!(el && !el.paused && !el.ended),
         hasPrev: !!(trackNavHandlers && typeof trackNavHandlers.onPrev === 'function'),
         hasNext: !!(trackNavHandlers && typeof trackNavHandlers.onNext === 'function'),
         // v1.353: the player volume (the element's, or the stored preference before the first load); null

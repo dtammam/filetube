@@ -304,6 +304,7 @@ test('a 500 fails the chapter with the status and a key-free body; the next ensu
 
 test('a hung server times out (the named timeout), fails the chapter, and the next ensure retries', async () => {
   await failsThenRetries(6, 'hang', /request failed: timed out after 400 ms/);
+  assert.strictEqual(speechRequests.filter((r) => r.mode === 'hang').length, 1, 'a server that hangs is not asked twice');
 });
 
 test('a reply past the size cap fails the chapter and leaves no file', async () => {

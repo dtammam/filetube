@@ -173,6 +173,13 @@ Rules for this section: [LESSONS-rules.md](LESSONS-rules.md#5-media-playback-que
   short as possible (a chapter's title, 0.9 s of sound) and 3 s of silence followed while the paragraph after it was made. Every
   unit and integration test was green; a fake server that works at the real one's documented speed showed it at once. Guard: a
   minimum of sound before a start, and a probe that measures the silence between files. (v1.418.0; x1)
+- **ffmpeg's concat list passes over a file that has vanished and still exits 0, with the rest of the sound missing.** v1.418.0 cut
+  parts from pieces that the finished chapter was deleting, and counted on a failed encode; up to a minute of a book was skipped
+  in silence (gate r1, measured with ffmpeg 7.0.2). Guard: whoever deletes the inputs waits for the encodes that read them; a stub
+  ffmpeg in a test must have the real one's exit code for this. (v1.418.0; x1)
+- **A new "waiting for sound" state belongs in the player, not in one page's button.** The lock screen, the mini player and the
+  remote read the element, which says "paused" or "ended" then. Guard: every play / pause path asks one hook first
+  (`sourceTransport`), and tests drive `mediaSession` handlers during the wait. (v1.418.0; x1)
 
 ## 6. CSS, layout and stacking
 

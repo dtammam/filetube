@@ -209,8 +209,11 @@ test('T12: boot reconcile clears a stale "processing" and a file-less "ready", k
     ns.audio[bookId]['5'] = { status: 'ready', key: 'nofile-ready', durationSec: 9 };
     return true;
   }));
+  const left = path.join(process.env.DATA_DIR, 'tts-cache', '.tmp-somekey-abc1'); // a chapter's pieces and parts (v1.418.0)
+  fs.mkdirSync(left, { recursive: true }); fs.writeFileSync(path.join(left, 'part0.m4a'), 'x');
   reconcileTtsCacheAtBoot();
   await new Promise((r) => setTimeout(r, 100)); // let the reconcile updateDatabase land
+  assert.ok(!fs.existsSync(left), 'a crash leaves no pieces behind');
 
   const audio = booksDb.read().audio;
   assert.strictEqual(audio.ghost, undefined, 'a stale processing book is swept (and its empty map dropped)');
