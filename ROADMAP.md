@@ -462,6 +462,23 @@
 
 ### Features
 
+- [ ] **Read-along follow-ups (v1.417.0)** _(2026-12-22)_: (1) word-by-word highlight: needs word timing from the TTS server
+  (the paragraph is the unit today); (2) leave the reader while it reads: the voice plays on in the mini player to the
+  chapter's end and stops there (the next chapter is the reader's to start), and on coming back the highlight returns only when
+  Listen is tapped; (3) a visual scene for the listening bar needs a
+  voice engine in the visual harness (scripts/read-along-probe.js `bar` measures it meanwhile); (4) pre-existing, security-brief S2: the chapter's click backstop reads `n.hasAttribute` before it
+  cancels, so a form control named `hasAttribute` around a link defeats it (scripts stay blocked): use the prototype's method;
+  (5) `GET /api/books/:id/tts/:spineIndex/status` has no visibility check (it answers recorded or not for a known id);
+  (6) unbound rules left from the adversary's S6: one jump per paragraph, a tap that only drops a selection, the iOS
+  selection long press; and from round 2: a press while a page turns, the mark in a newly loaded view, the bar's ready gate, the
+  `step` check (a Listen on a picture page must not skip ahead), the arrow rule's scope (books only, never music), a caught turn
+  that lands, `follow()`'s idle check, the sleep scope at an end, the requeue's duplicate check;
+  (7) sleep timer edges (gate r2, rare): the 1 s hold after a stop also pauses a song started within that second (tie it to the
+  item it stopped); a play within 5 minutes of a timer that ran out after the book's LAST chapter is refused once; Next tapped
+  just before the time runs out lets the prepared chapter start; a page frozen for hours in the gap may start on its return;
+  (8) write `durationSec: null` with an engine failure, so a replaced EPUB's old "nothing to read" cannot make a real chapter be
+  skipped; (9) repeated clears restart one chapter ahead of other books' (use push, not unshift); (10) the shortcuts dialog
+  still lists the arrows as Back / Forward 5 seconds, which is not so in a book being read.
 - [ ] **TTS server follow-ups (v1.416.0)** _(2026-12-22)_: (1) a voice picker in Settings fed by the server's voice list
   (Kokoro: `GET /v1/audio/voices`), replacing the env-only voice; (2) split a paragraph over 4096 characters into
   several requests and join the WAVs, so a long paragraph does not fail its chapter on OpenAI itself; (3) gate r2
@@ -1021,6 +1038,22 @@ Kept verbatim for the record - the full release story lives in Shipped below.
 - [x] **yt-dlp prune/mount-loss deep redesign** (#10) — ✅ PARTIALLY CLOSED v1.33.0: Dean's Option C shipped globally (`detectVanishedRoots` — empty-but-present mountpoint = unmount signature, protect don't reap; escape hatch = remove the folder from Settings). Cases 2–3 (changed download-dir orphaning, disabled+transient unmount) remain in the tracker. — treat "a root's entire content vanished at once" as an unmount signature globally so an empty-but-present mountpoint can't reap library entries/watch-progress.
 
 ## Shipped
+
+### v1.417.0 - The book follows the voice (2026-12-22)
+
+- Dean: listening to a book should show where the voice is and keep the page with it. Release 1 of 2; plan:
+  docs/exec-plans/active/2026-12-22-listen-revamp.md (release 2, v1.418.0, removes the wait before a chapter starts).
+- The paragraph being read is tinted in all page views and themes; the page turns (or jumps) with the voice, mid-paragraph
+  when it runs over the foot. A page moved by hand suspends that behind "Back to the voice". Tap a paragraph: the voice goes
+  there. Long press while nothing is read: "Read from here".
+- The now-playing bar is a listening bar: chapter, time left, previous / next paragraph, speed, sleep timer. A chapter's end
+  goes on to the next chapter even with a song's Loop left on, past a chapter that is only pictures.
+- Re-record narration (one book) and Settings > Clear narration audio (all), one purge shared with the cache clear; a chapter
+  served in the last 10 minutes is spared and made again at its first Listen after that.
+- Measured (scripts/read-along-probe.js, Chromium and WebKit): 0 blank frames on a followed turn or jump; the tint moves no
+  line of text.
+- Gate: adversary + qa + security-brief, r1 13 warnings (the sleep timer and page moves around a chapter's end, a Listen left
+  behind, picture chapters, two-page taps, a clear mid-recording), all fixed; all APPROVED r2 @2fc4053a. Suggestions in Planned.
 
 ### v1.416.1 - The Listen button is there whenever your TTS server is set up (2026-12-22)
 

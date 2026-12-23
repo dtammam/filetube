@@ -103,7 +103,6 @@ test('v1.359 mobile edge to edge: one mobile rule drops the wrapper frame, exclu
     '#view-root[data-view="feed"] .feed-card__slot > #player-wrapper',
     '.player-container',
     '.player-container:fullscreen, .player-container:-webkit-full-screen',
-    '.reader-nowplaying .player-container',
     '@m .watch-player-stage #player-wrapper:not(.css-fullscreen):not(.audio-expanded)',
   ].sort(), 'the set of rules that paint a border or radius on the player frame');
 });

@@ -142,6 +142,7 @@ const mediaProjectionLib = require('./lib/media/projection'); // v1.406.0 A1: th
 // /bookcover) and the book scan's single pass; scanBooks, its overlap/coalescing
 // guard, stays in this file (other callers and the exports still reach it here).
 const booksRoutes = require('./lib/books/routes');
+const booksNarrationCache = require('./lib/books/narrationCache'); // v1.417.0: the one narration-cache purge
 const booksScanRunner = require('./lib/books/scanRunner');
 // Wave G: the pure projection of library audio (db.metadata type 'audio') into
 // the Music library - eligibility + track shaping, no I/O.
@@ -1833,6 +1834,24 @@ function setTtsStatus(bookId, spineIndex, patch) {
     .catch((err) => console.error(`TTS: failed to persist status for ${bookId}/${spineIndex}:`, err && err.message));
 }
 
+// v1.417.0 (R11): chapters a narration clear had to spare because somebody was streaming them. The next Listen makes them
+// again once they are idle; while they are still being served they play on as they are. Kept in memory: a restart forgets
+// it, and the clear can be asked for again.
+const ttsRerecord = new Set();
+// bookId: the one book that was cleared, or null for all. A chapter being made right now has the old voice in it: it is
+// thrown away and started again (its files are not there yet, so the clear could not see it).
+let ttsRunning = null; // the job in progress
+function narrationRerecordLater(keys, bookId) {
+  for (const key of keys) ttsRerecord.add(key);
+  if (ttsRunning && (bookId === null || ttsRunning.bookId === bookId)) ttsRunning.stale = true;
+}
+function dropRerecordedAudio(key) {
+  if (!ttsRerecord.has(key) || activeProtectedPaths(Date.now()).has(ttsM4aPath(key))) return;
+  for (const p of [ttsM4aPath(key), ttsBlocksPath(key)]) {
+    try { fs.unlinkSync(p); } catch (_) { /* already gone */ }
+  }
+}
+
 // Enqueue a chapter for synthesis (idempotent). Returns the CURRENT
 // {status, key} so the ensure route can answer immediately. `prefetch` marks a
 // one-chapter-ahead job: its own completion does NOT chain another prefetch, so
@@ -1845,6 +1864,7 @@ function queueChapterTts(bookId, spineIndex, prefetch = false) {
   if (!chapter) return { status: 'unsupported', key: null };
   const idx = chapter.spineIndex;
   const key = ttsCacheKey(bookId, idx);
+  dropRerecordedAudio(key);
   if (fs.existsSync(ttsM4aPath(key)) && fs.existsSync(ttsBlocksPath(key))) {
     setTtsStatus(bookId, idx, { status: 'ready', key });
     return { status: 'ready', key };
@@ -1868,9 +1888,16 @@ function processTtsQueue() {
   }
   const job = ttsQueue.shift();
   ttsBusy = true;
+  ttsRunning = job;
   runChapterSynthesis(job)
     .then((result) => {
       ttsBusy = false;
+      ttsRunning = null;
+      if (result && result.ok) ttsRerecord.delete(job.key); // made since the clear: it has today's voice
+      if (result && result.stale && !ttsQueue.some((j) => j.bookId === job.bookId && j.spineIndex === job.spineIndex)) {
+        ttsQueue.unshift({ ...job, stale: false });
+        setTtsStatus(job.bookId, job.spineIndex, { status: 'pending', key: job.key });
+      }
       // One chapter ahead: only after a USER-requested job (not a prefetch —
       // that would cascade into whole-book pregeneration), only on success, and
       // only within spine bounds (queueChapterTts re-validates + dedups +
@@ -1880,6 +1907,7 @@ function processTtsQueue() {
     })
     .catch((err) => {
       ttsBusy = false;
+      ttsRunning = null;
       console.error(`TTS synthesis failed for ${job.bookId}/${job.spineIndex}:`, err && err.message);
       setTtsStatus(job.bookId, job.spineIndex, { status: 'failed', key: job.key });
       processTtsQueue();
@@ -3912,6 +3940,11 @@ async function scanBooks() {
   }
 }
 
+// v1.417.0: the one narration-cache purge, shared by the Settings clears and the reader's Re-record narration.
+const narrationPurge = booksNarrationCache.createNarrationPurge({
+  TTS_CACHE_DIR, activeProtectedPaths, booksDb, booksStore, fs, path, updateDatabase,
+});
+
 // Wave 7b (slice S2): the books HTTP surface - /api/books, /book and
 // /bookcover - moved VERBATIM to lib/books/routes.js, together with the five
 // module-scope names the moved routes were the only referrers of
@@ -3939,6 +3972,8 @@ booksRoutes.registerRoutes(app, {
   getMediaId,
   markServed, // keeps a streaming TTS chapter out of the cache sweep
   musicDb,
+  narrationPurge, // v1.417.0: Re-record narration
+  narrationRerecordLater,
   path,
   podcasts,
   queueChapterTts,
@@ -3948,6 +3983,7 @@ booksRoutes.registerRoutes(app, {
   scanBooks, // the overlap/coalescing scan guard (still this file's)
   ttsAvailable,
   ttsBlocksPath,
+  ttsCacheKey,
   ttsConfig,
   ttsM4aPath,
   ttsServeKey,
@@ -5435,20 +5471,18 @@ queueRoutes.registerRoutes(app, {
 configRoutes.registerCacheRoutes(app, {
   ROKU_COMPAT_DIR,
   TRANSCODE_DIR,
-  TTS_CACHE_DIR,
   activeProtectedPaths, // the recently-served set a clear must never yank a file out of
-  booksDb,
-  booksStore,
   clearAudioStatus,
   effectiveCacheCap,
   fs,
   isCompletedTranscode,
   isInFlightTranscode,
+  narrationPurge,
+  narrationRerecordLater,
   path,
   requireModifyLibrary,
   settingsStore,
   transcodeCacheSize,
-  updateDatabase,
 });
 
 // Wave 7b (slice S10a of the monolith split, docs/exec-plans/completed/

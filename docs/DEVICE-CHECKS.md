@@ -5,6 +5,22 @@ carries the version that introduced it. A release appends its checks here instea
 row; a line is deleted when Dean has confirmed it, and a line that fails becomes a bug (in the tracker or
 ROADMAP.md Planned > Bugs). Tracker row #284 points here for its open check (the v1.336 black picture, now the v1.361.0 checks).
 
+## Read-along (v1.417.0)
+
+- [ ] v1.417.0 - (a) Listen: the spoken paragraph is highlighted and the page turns on its own at the right time (paper, sepia, night).
+- [ ] v1.417.0 - (b) Tap a later paragraph: the voice jumps there.
+- [ ] v1.417.0 - (c) Not listening: press and hold a paragraph, then Read from here: it starts at that paragraph.
+- [ ] v1.417.0 - (d) Turn pages while it reads: it does not pull you back; Back to the voice returns.
+- [ ] v1.417.0 - (e) Speed 1.5x: the highlight keeps up.
+- [ ] v1.417.0 - (f) Sleep timer, 15 minutes: it stops.
+- [ ] v1.417.0 - (g) Lock the phone mid-chapter, unlock later: the page catches up to the voice.
+- [ ] v1.417.0 - (h) At a chapter's end it continues on the next chapter's page.
+- [ ] v1.417.0 - (i) The same in the PWA and in Safari.
+- [ ] v1.417.0 - (j) After a voice change: More > Re-record narration, confirm, Listen: the new voice (a chapter heard in the last 10 minutes changes after that). Another book keeps its audio.
+- [ ] v1.417.0 - (k) Settings > Scan & cache > Clear narration audio: every book is recorded again at its next Listen; videos already converted still start at once.
+- [ ] v1.417.0 - (l) Lock the phone a minute before a chapter's end: the next chapter starts by itself behind the lock screen, and the page is there when you unlock.
+- [ ] v1.417.0 - (m) On the desktop (two pages): tap a paragraph on the left page, then on the right one: the voice goes to each. The arrow keys turn pages and do not skip the audio.
+
 ## TTS server button (v1.416.1)
 
 - [ ] v1.416.1 - (a) Pull v1.416.1 and restart: the book reader shows the headphones (Listen) button, and the log says "TTS engine 'openai' at <host> is reachable" (maybe after a retry line).

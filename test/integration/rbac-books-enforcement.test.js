@@ -97,3 +97,26 @@ test('BOOKS MUTATION: restricted member 404s on cover POST of a hidden book; no 
   // visibility, not a missing capability (cover POST is not capability-gated).
   assert.strictEqual((await post('ok', member.cookie)).status, 200, 'visible cover POST reaches the handler');
 });
+
+// v1.417.0 (R11): Re-record narration deletes files, so it checks the capability AND the visibility, before anything goes.
+test('BOOKS MUTATION: Re-record narration needs the library permission and a visible book; a refusal deletes nothing', async () => {
+  const dir = path.join(DATA_DIR, 'tts-cache');
+  fs.mkdirSync(dir, { recursive: true });
+  const files = {};
+  await updateDatabase(() => booksDb.mutate((db) => {
+    const ns = booksStore.ensureBooks(db);
+    for (const id of ['blk', 'ok']) {
+      ns.audio[id] = { 0: { status: 'ready', key: `key-${id}`, durationSec: 1 } };
+      files[id] = path.join(dir, `key-${id}.m4a`);
+      fs.writeFileSync(files[id], 'AUDIO');
+    }
+    return true;
+  }));
+  const del = (id, cookie) => fetch(`${base}/api/books/${id}/narration`, { method: 'DELETE', headers: { Cookie: cookie } });
+  assert.strictEqual((await del('ok', member.cookie)).status, 403, 'no permission');
+  userStore.setCanModifyLibrary(member.user.id, true);
+  assert.strictEqual((await del('blk', member.cookie)).status, 404, 'a hidden book is not there');
+  assert.ok(fs.existsSync(files.blk) && fs.existsSync(files.ok), 'nothing went');
+  assert.strictEqual((await del('ok', member.cookie)).status, 200);
+  assert.ok(!fs.existsSync(files.ok) && fs.existsSync(files.blk), 'only the asked book');
+});

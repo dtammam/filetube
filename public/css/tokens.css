@@ -698,6 +698,10 @@
   --reader-sepia-fg: #3a2f20;
   --reader-night-bg: #101014;
   --reader-night-fg: #c8c8d0;
+  /* v1.417.0: the paragraph being read aloud (Dean's pick, a soft tint), per reading theme */
+  --reader-paper-spoken: rgba(214, 158, 46, 0.2);
+  --reader-sepia-spoken: rgba(166, 98, 20, 0.2);
+  --reader-night-spoken: rgba(150, 170, 230, 0.17);
 
   /* v1.402.0 page turn (plan 2026-11-03-book-page-turn): the book's look around the turning page, from the
      approved prototype (docs/references/page-turn-prototype.html). Matte by ruling: shade only, no gloss.
