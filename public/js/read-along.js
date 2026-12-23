@@ -23,7 +23,7 @@ const RA_SLEEP_CHOICES = [
 function raTimeline(blocks) {
   return (Array.isArray(blocks) ? blocks : [])
     .filter((b) => b && Number.isInteger(b.blockIndex) && b.blockIndex >= 0 && Number.isFinite(b.startSec) && b.startSec >= 0)
-    .map((b) => ({ blockIndex: b.blockIndex, startSec: b.startSec }))
+    .map((b) => ({ blockIndex: b.blockIndex, startSec: b.startSec, ...(Number.isFinite(b.f0) && Number.isFinite(b.f1) ? { f0: b.f0, f1: b.f1 } : {}) }))
     .sort((a, b) => a.startSec - b.startSec || a.blockIndex - b.blockIndex);
 }
 
@@ -58,8 +58,23 @@ function raFraction(spoken, index, t, duration) {
   const cur = spoken[index];
   if (!cur) return 0;
   const end = spoken[index + 1] ? spoken[index + 1].startSec : duration;
-  if (!Number.isFinite(end) || end <= cur.startSec) return 0;
-  return Math.min(1, Math.max(0, (t - cur.startSec) / (end - cur.startSec)));
+  const f0 = cur.f0 || 0; // a part of a chapter may hold only a stretch of its first or last paragraph (v1.418.0)
+  if (!Number.isFinite(end) || end <= cur.startSec) return f0;
+  return f0 + ((cur.f1 === undefined ? 1 : cur.f1) - f0) * Math.min(1, Math.max(0, (t - cur.startSec) / (end - cur.startSec)));
+}
+
+// The second of the finished chapter (its blocks.json) where a place in the text is: the paragraph's start, or the piece of
+// it that begins at that character.
+function raPlaceSec(blocks, place) {
+  const b = (Array.isArray(blocks) ? blocks : []).find((x) => x && x.blockIndex === place.block);
+  if (!b) return 0;
+  const cut = (Array.isArray(b.cuts) ? b.cuts : []).filter((c) => c[0] <= place.char).pop();
+  return cut ? cut[1] : b.startSec;
+}
+// The paragraph with words before or after this one; null at the chapter's ends.
+function raNeighbour(spokenBlocks, block, delta) {
+  const list = spokenBlocks || [];
+  return delta > 0 ? (list.find((b) => b > block) ?? null) : (list.filter((b) => b < block).pop() ?? null);
 }
 
 // Where a tap on a paragraph sends the voice: that block's own start (a wordless block's is its first words'). A
@@ -136,7 +151,7 @@ function raChapterLabel(entries, spine, count) {
 
 const READ_ALONG = {
   RA_FOLLOW_GRACE_MS, RA_PREV_RESTART_SEC, RA_RATES, RA_SLEEP_CHOICES,
-  raTimeline, raSpoken, raIndexAt, raFraction, raStartOf, raSeekTarget, raPrevStart, raNextStart,
+  raTimeline, raSpoken, raIndexAt, raFraction, raStartOf, raSeekTarget, raPrevStart, raNextStart, raPlaceSec, raNeighbour,
   raFollowState, raUserMoved, raResume, raFollowStep, raTimeLeftLabel, raRateLabel, raChapterLabel,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = READ_ALONG;

@@ -8082,6 +8082,23 @@ body[data-view="home"] .modern-select { display: inline-flex; }
       font: var(--t-body);
       z-index: 5; /* token-exempt: local stacking */
     }
+    /* v1.418.0: "please wait" over a page: the toast's surface, so it reads the same on paper, sepia and night, with the busy
+       ring of ui-btn[aria-busy]. Also in .reader-voice (Preparing audio). */
+    .reader-wait {
+      display: flex; align-items: center; gap: var(--space-4);
+      min-height: var(--ctl-md); padding: 0 var(--space-8) 0 var(--space-6);
+      border-radius: var(--r-pill);
+      background: var(--toast-ground); color: var(--toast-ink);
+      box-shadow: var(--shadow-overlay);
+      font: var(--t-callout);
+    }
+    .reader-wait::before {
+      content: '';
+      box-sizing: border-box; flex: none; width: var(--icon-sm); height: var(--icon-sm);
+      border: var(--ring-w) solid currentColor; border-right-color: transparent; border-radius: 50%;
+      animation: ui-spin var(--dur-spin) linear infinite;
+    }
+    @media (prefers-reduced-motion: reduce) { .reader-wait::before { animation: none; } }
     .reader-status .ui-state { background: var(--surface-1); border-radius: var(--r-md); }
 
     /* ---- v1.402.0: the book (plan 2026-11-03-book-page-turn; page-turn.js builds it). A turn moves these

@@ -7331,7 +7331,11 @@ if (typeof module !== 'undefined' && module.exports) {
     var backgrounded = !!(opts && opts.backgrounded);
     // v1.417.0: "End of chapter" stops here - nothing replays, resets or advances.
     // So does a timer that ran out, even when the chapter ended inside its fade.
-    if (sleepFade || (sleepTimer && sleepTimer.scope === sleepScope() && (sleepTimer.choice === 'end' || Date.now() >= sleepTimer.at))) {
+    // v1.418.0: a chapter still being recorded comes in parts. The end of one is not the chapter's end: the reader's chain
+    // (js/chapter-parts.js) puts the next one on, now or when it is made. A timer that ran out stops there all the same.
+    var timedOut = sleepFade || (sleepTimer && sleepTimer.scope === sleepScope() && sleepTimer.at !== null && Date.now() >= sleepTimer.at);
+    var moreToCome = !timedOut && currentData && typeof currentData.onSourceEnd === 'function' && currentData.onSourceEnd() === true;
+    if (timedOut || (!moreToCome && sleepTimer && sleepTimer.scope === sleepScope() && sleepTimer.choice === 'end')) {
       clearSleepTimer();
       endSleepFade();
       clearProgressInterval();
@@ -7339,6 +7343,7 @@ if (typeof module !== 'undefined' && module.exports) {
       return;
     }
     sleepBetween = Boolean(sleepTimer);
+    if (moreToCome) return;
     // v1.41.12: an armed CHAPTER loop outranks everything below -- including
     // the whole-item loop toggle and autoplay-next (looping one album track
     // must never reset progress to 0, replay the whole item, or advance).
@@ -11568,6 +11573,22 @@ if (typeof module !== 'undefined' && module.exports) {
     setRate: function (rate) { if (typeof rate === 'number' && rate >= 0.25 && rate <= 4) applyPlaybackRate(rate); },
     getRate: function () { return (mediaPlayer && mediaPlayer.defaultPlaybackRate) || 1; },
     setSleepTimer: setSleepTimer,
+    // v1.418.0: the same item goes on in another file, from `startSec` of it (a chapter's next part, or the finished chapter).
+    // play: false = put it on without starting it. False when the item is no longer the one loaded.
+    continueWith: function (id, src, startSec, play) {
+      if (!mediaPlayer || !currentData || currentId !== id) return false;
+      currentData.streamSrc = src;
+      if (startSec > 0) {
+        mediaPlayer.addEventListener('loadedmetadata', function () {
+          if (currentId === id && currentData.streamSrc === src) mediaPlayer.currentTime = startSec;
+        }, { once: true });
+      }
+      mediaPlayer.src = src;
+      mediaPlayer.load();
+      if (play !== false) mediaPlayer.play().catch(function () {});
+      return true;
+    },
+    getSource: function () { return (currentId && currentData && currentData.streamSrc) || null; },
     getSleepTimer: function () { return sleepTimer ? sleepTimer.choice : 'off'; },
     seek: function (sec) { if (typeof sec === 'number' && isFinite(sec) && sec >= 0) seekActiveMedia(sec, false); },
     // v1.353: a phone sets this PC's player volume. The SAME rule as the volume slider's input and the

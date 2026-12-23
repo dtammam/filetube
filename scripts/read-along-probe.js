@@ -42,7 +42,24 @@ const chapterBody = (t) => `<h1>${t}</h1>${PROSE.map((p) => (p.startsWith('<') ?
 const CHAPTERS = CHAPTER_TITLES.map(chapterBody);
 
 // ---- the fake speech server: 24 kHz mono 16-bit, SEC_PER_CHAR seconds a character (a quiet tone, so the audio is real).
-const SEC_PER_CHAR = Number(process.env.RA_SEC_PER_CHAR || 0.02);
+// The `parts` mode speaks at a person's pace and makes the sound as slowly as Dean's relay is documented to: one queue, up to
+// four waiting requests in a batch, 0.34 s of work per second of speech alone down to 0.19 in a batch of four, each clip
+// streamed as small WAV files from 0.3 s of its audio on.
+const PACED = process.argv[2] === 'parts';
+const SEC_PER_CHAR = Number(process.env.RA_SEC_PER_CHAR || (PACED ? 0.07 : 0.02));
+const RTF = [0, 0.34, 0.27, 0.22, 0.19];
+let paceQueue = []; let paceBusy = false;
+function pace() {
+  if (paceBusy || !paceQueue.length) return;
+  paceBusy = true;
+  const batch = paceQueue.splice(0, 4);
+  const work = batch.reduce((n, j) => n + j.sec, 0) * RTF[batch.length] * 1000;
+  for (const j of batch) {
+    const steps = Math.ceil(j.sec / 0.64);
+    for (let i = 0; i < steps; i++) setTimeout(() => { j.res.write(wav(j.sec / steps)); if (i === steps - 1) j.res.end(); }, 100 + (work - 100) * (i + 1) / steps);
+  }
+  setTimeout(() => { paceBusy = false; pace(); }, work + 20);
+}
 function wav(seconds) {
   const rate = 24000; const n = Math.round(rate * seconds); const head = Buffer.alloc(44); const data = Buffer.alloc(n * 2);
   for (let i = 0; i < n; i++) data.writeInt16LE(Math.round(Math.sin(i / 20) * 800), i * 2);
@@ -60,7 +77,11 @@ function startRelay() {
       if (req.url !== '/v1/audio/speech') { res.statusCode = 404; res.end('no'); return; }
       const body = JSON.parse(raw);
       res.writeHead(200, { 'Content-Type': 'audio/wav' });
-      res.end(wav(Math.max(0.3, body.input.length * SEC_PER_CHAR)));
+      const sec = Math.max(0.3, body.input.length * SEC_PER_CHAR);
+      if (!PACED) { res.end(wav(sec)); return; }
+      const job = { sec, res };
+      res.on('close', () => { paceQueue = paceQueue.filter((j) => j !== job); });
+      paceQueue.push(job); setTimeout(pace, 5);
     });
   });
   return new Promise((resolve) => { srv.listen(0, '127.0.0.1', () => resolve(srv)); });
@@ -149,6 +170,12 @@ async function until(page, fn, ms = 12000) {
   while (Date.now() < end) { s = await voiceState(page); if (fn(s)) return s; await page.waitForTimeout(120); }
   return Object.assign(s || {}, { timedOut: true });
 }
+// The other modes are about a chapter that is recorded: `parts` is about one that is not.
+async function recorded(env, spine = 0) {
+  const headers = { cookie: env.cookie.split(';')[0] }; const url = `${env.base}/api/books/${encodeURIComponent(env.id)}/tts/${spine}/status`;
+  await fetch(`${env.base}/book/${encodeURIComponent(env.id)}/tts/${spine}/ensure`, { method: 'POST', headers });
+  while ((await (await fetch(url, { headers })).json()).status !== 'ready') await new Promise((r) => setTimeout(r, 100));
+}
 async function listen(page) {
   await page.click('#reader-listen-btn');
   return until(page, (s) => s.bar && !s.paused && s.t > 0 && s.shown && s.shown.mark, 30000);
@@ -173,6 +200,7 @@ async function pressText(page, text, ms = 0) {
 const MODES = {
   // The whole read-along on the real chain: Listen, the mark, a page turned by the voice, by hand, Back, tap, chapter end.
   async follow(env, engine) {
+    await recorded(env);
     const r = await openReader(env, engine); const { page } = r;
     await listen(page);
     await settle(page, 1500); // the bar's arrival re-fits the book once
@@ -235,6 +263,7 @@ const MODES = {
   },
   // The bar: speed, sleep (end of chapter, a time), paragraph steps; a long press while nothing is read.
   async bar(env, engine) {
+    await recorded(env);
     const r = await openReader(env, engine); const { page } = r;
     await page.waitForSelector('#reader-listen-btn:not([hidden])');
     await pressText(page, 'How long?', 650);
@@ -277,6 +306,7 @@ const MODES = {
   // The two-page view, with a real mouse: a paragraph on either page takes the voice (also after a turn), both pages count
   // as visible, and past them one ordinary turn. The voice's own turn, caught and put back, stays put.
   async spread(env, engine) {
+    await recorded(env);
     const r = await openReader(env, engine, { viewport: { width: 1280, height: 800 }, mobile: false, touch: false }); const { page } = r;
     await listen(page);
     await settle(page, 1500);
@@ -309,6 +339,57 @@ const MODES = {
     }
     const t0 = await clock(); await page.keyboard.press('ArrowLeft'); await settle(page, 1200);
     check('an arrow key turns the page and leaves the clock alone', Math.abs(await clock() - t0) < 4 && await clock() >= t0, { t0, now: await clock() });
+    check('no page errors', r.errors.length === 0, r.errors);
+    await r.browser.close();
+  },
+  // A chapter that is still being recorded: the wait for the first sound, the silence at each part's edge, the move to the
+  // whole chapter, a paragraph asked for that is not made yet. RA_SHOT=<path prefix> saves the "Preparing audio" pill.
+  async parts(env, engine) {
+    const r = await openReader(env, engine, { dpr: process.env.RA_SHOT ? 2 : 1 }); const { page } = r;
+    await page.evaluate(() => {
+      const w = window.__p = { files: [], gaps: [], ended: 0, tap: 0, first: 0 };
+      const look = () => {
+        const m = document.getElementById('media-player');
+        if (!m) { setTimeout(look, 20); return; }
+        m.addEventListener('ended', () => { w.ended = performance.now(); }, true);
+        m.addEventListener('loadstart', () => { const f = m.getAttribute('src'); if (f && w.files[w.files.length - 1] !== f) w.files.push(f); });
+        const moving = () => {
+          if (!m.paused && m.currentTime > 0) {
+            if (!w.first) w.first = performance.now();
+            if (w.ended) { w.gaps.push(Math.round(performance.now() - w.ended)); w.ended = 0; }
+          }
+          setTimeout(moving, 5);
+        };
+        moving();
+      };
+      look();
+    });
+    await page.evaluate(() => { window.__p.tap = performance.now(); document.getElementById('reader-listen-btn').click(); });
+    await until(page, (x) => /Preparing audio/.test(x.chip), 3000);
+    check('the wait is said by the pill', /Preparing audio/.test((await voiceState(page)).chip) && await page.evaluate(() => document.getElementById('reader-status').hidden));
+    if (process.env.RA_SHOT) await page.screenshot({ path: `${process.env.RA_SHOT}-${engine}.png` });
+    let s = await until(page, (x) => x.bar && !x.paused && x.t > 0 && x.shown && x.shown.mark, 30000);
+    const first = await page.evaluate(() => Math.round(window.__p.first - window.__p.tap));
+    check('first sound within 5 s (3 s is the target on the real server)', !s.timedOut && first < 5000, `${first} ms`);
+    check('the bar says it is still recording', s.left === 'Still recording' && s.chip === '', { left: s.left, chip: s.chip });
+    const marks = []; const end = Date.now() + 26000;
+    while (Date.now() < end) { s = await voiceState(page); const m = s.shown && s.shown.mark && s.shown.mark.text; if (m && marks[marks.length - 1] !== m) marks.push(m); await page.waitForTimeout(150); }
+    const order = ['The Low Water', ...PROSE].map((t) => t.replace(/<[^>]+>/g, '').slice(0, 40));
+    const at = marks.map((m) => order.findIndex((t) => t.startsWith(m.slice(0, 20))));
+    check('the marked paragraph only ever goes on, none passed over', at.length > 1 && at.every((v, i) => i === 0 || v === at[i - 1] + 1), at);
+    let p = await page.evaluate(() => window.__p);
+    check('parts followed each other', p.files.filter((f) => /part/.test(f)).length > 1, p.files.map((f) => f.split('/').slice(4).join('/')));
+    check('no wait between them, and little silence', p.gaps.length > 0 && Math.max(...p.gaps) < 400, `ms ${JSON.stringify(p.gaps)}`);
+    // A step past what this part holds, over and over: the voice lands on that paragraph, made or not.
+    const was = at[at.length - 1];
+    for (let i = 0; i < 3; i++) { await page.click('#reader-np-next'); await page.waitForTimeout(60); }
+    s = await until(page, (x) => !x.paused && x.t > 0 && x.shown && x.shown.mark && order.findIndex((t) => t.startsWith(x.shown.mark.text.slice(0, 20))) >= was + 3 && x.chip === '', 25000);
+    check('three paragraphs on: the voice and the page are there', !s.timedOut, s.shown);
+    await recorded(env);
+    await page.evaluate(() => { const m = document.getElementById('media-player'); window.FileTube.player.seek(Math.max(m.currentTime, m.duration - 9)); });
+    s = await until(page, (x) => /left$/.test(x.left), 30000); // over the part's edge
+    p = await page.evaluate(() => window.__p);
+    check('recorded: it went over to the whole chapter by itself', !s.timedOut && /\/tts\/0$/.test(p.files[p.files.length - 1]) && !s.paused, { left: s.left, t: s.t, last: p.files[p.files.length - 1] });
     check('no page errors', r.errors.length === 0, r.errors);
     await r.browser.close();
   },

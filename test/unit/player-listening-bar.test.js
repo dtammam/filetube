@@ -210,3 +210,39 @@ run('the arrow keys never seek a book (they turn its pages); they still seek a s
   s.st.time = 20; key(s, 'ArrowRight');
   assert.strictEqual(s.st.time, 25);
 });
+
+// ---- v1.418.0: a chapter that comes in parts (js/chapter-parts.js answers onSourceEnd) ----
+const partly = (more) => ({ data: { ...CHAPTER, streamSrc: '/book/b/tts/0/part/w/0', onSourceEnd: more } });
+run('a part\'s end is not the chapter\'s: nothing advances, rewinds or stops at "End of chapter"; the last one\'s end is', async (mk) => {
+  let more = true; let asked = 0;
+  const r = mk(partly(() => { asked += 1; return more; }));
+  r.player.setSleepTimer('end');
+  r.end(); await settle();
+  assert.deepStrictEqual([asked, r.nav.next, r.st.time, r.player.getSleepTimer()], [1, 0, 60, 'end']);
+  more = false;
+  r.end(); await settle();
+  assert.deepStrictEqual([r.nav.next, r.player.getSleepTimer()], [0, 'off'], 'stopped at the chapter\'s end');
+  r.end(); await settle();
+  assert.strictEqual(r.nav.next, 1);
+});
+run('a sleep timer that ran out stops at a part\'s end: the chain is not asked', async (mk) => {
+  let asked = 0;
+  const r = mk(partly(() => { asked += 1; return true; }));
+  r.player.play(); r.player.setSleepTimer('15');
+  r.st.now += 15 * 60000 + 1;
+  r.end(); await settle();
+  assert.deepStrictEqual([asked, r.nav.next, r.player.getSleepTimer()], [0, 0, 'off']);
+});
+run('continueWith: another file for the same item, at its place, at the same pace; never for another item', async (mk) => {
+  const r = mk(partly(() => true));
+  r.player.setRate(1.5);
+  assert.strictEqual(r.player.continueWith('booktts:b:9', '/x', 0), false);
+  assert.strictEqual(r.player.getSource(), '/book/b/tts/0/part/w/0');
+  assert.strictEqual(r.player.continueWith('booktts:b:0', '/book/b/tts/0', 42), true);
+  assert.deepStrictEqual([r.el.getAttribute('src'), r.player.getSource(), r.player.currentId, r.st.paused], ['/book/b/tts/0', '/book/b/tts/0', 'booktts:b:0', false]);
+  r.fire('loadedmetadata');
+  assert.deepStrictEqual([r.st.time, r.el.defaultPlaybackRate], [42, 1.5]);
+  r.st.paused = true;
+  r.player.continueWith('booktts:b:0', '/y', 0, false);
+  assert.strictEqual(r.st.paused, true, 'put on, not started');
+});

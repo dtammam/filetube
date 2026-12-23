@@ -169,6 +169,10 @@ Rules for this section: [LESSONS-rules.md](LESSONS-rules.md#4-spa-shell-client-l
 - **A label is a positional proxy too: "Chapter <spine index + 1>" named a book's front-matter count, not its chapter.** The first-real-chapter rule picked the right spine item in all three real-shaped books, while every Feed label said "Chapter 6 of 10" over a Standard Ebooks book's chapter I ("books are not starting in chapter 1"). Guard: name the unit by the source's own index of it (the book's table of contents: nav, then NCX; a split file inherits the entry before it), measure the label on real-shaped fixtures (test/helpers/real-epubs.js), and parse such indexes in ONE linear pass with non-overlapping windows (the first parser rescanned per tag: 2575 ms on 256 KB of hostile input). (v1.383.0; x1, the positional-proxy class above)
 
 Rules for this section: [LESSONS-rules.md](LESSONS-rules.md#5-media-playback-queue-and-chapters).
+- **A stream made while it plays must be tested at a real PACE: instant fakes hide the underrun.** v1.418.0's first part was as
+  short as possible (a chapter's title, 0.9 s of sound) and 3 s of silence followed while the paragraph after it was made. Every
+  unit and integration test was green; a fake server that works at the real one's documented speed showed it at once. Guard: a
+  minimum of sound before a start, and a probe that measures the silence between files. (v1.418.0; x1)
 
 ## 6. CSS, layout and stacking
 

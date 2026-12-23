@@ -64,6 +64,8 @@ test('BOOKS: restricted member 404 on file/cover/tts + omitted from list; admin 
   // the private-text leak routes
   assert.strictEqual((await asMember('/book/blk/tts/0/blocks')).status, 404, 'private book TEXT blocks');
   assert.strictEqual((await asMember('/book/blk/tts/0')).status, 404, 'private book TTS audio');
+  assert.strictEqual((await asMember('/api/books/blk/tts/0/next?block=0')).status, 404, 'private book: the parts of a chapter being made');
+  assert.strictEqual((await asMember('/book/blk/tts/0/part/w/0')).status, 404, 'private book: a part\'s audio');
 
   const ids = ((await (await asMember('/api/books?limit=50')).json()).items || []).map((i) => i.id);
   assert.deepStrictEqual(ids, ['ok'], '/api/books omits the private book');

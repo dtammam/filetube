@@ -41,6 +41,7 @@ process.env.FILETUBE_TTS_ENGINE = 'openai';
 process.env.FILETUBE_TTS_OPENAI_MODEL = 'kokoro';
 process.env.FILETUBE_TTS_OPENAI_VOICE = 'af_bella';
 process.env.FILETUBE_TTS_OPENAI_KEY = KEY;
+process.env.FILETUBE_TTS_WORK_KEEP_MS = '60'; // a chapter's work dir stays this long after it ended; production is 10 min
 process.env.FILETUBE_TTS_OPENAI_TIMEOUT_MS = '400'; // the hang test; production is 120 s
 process.env.FILETUBE_TTS_OPENAI_MAX_BYTES = String(256 * 1024); // the huge test; production is 64 MB
 
@@ -243,7 +244,7 @@ test('ensure -> pending -> ready through the server: the m4a and blocks.json exi
     assert.strictEqual(r.url, '/v1/audio/speech', 'trailing slash on the base joined cleanly');
     assert.strictEqual(r.headers.authorization, `Bearer ${KEY}`);
     assert.match(r.headers['content-type'], /^application\/json/);
-    assert.deepStrictEqual(Object.keys(r.body).sort(), ['input', 'model', 'response_format', 'speed', 'voice']);
+    assert.deepStrictEqual(Object.keys(r.body).sort(), ['input', 'model', 'response_format', 'speed', 'stream', 'voice']);
     assert.strictEqual(r.body.model, 'kokoro');
     assert.strictEqual(r.body.voice, 'af_bella');
     assert.strictEqual(r.body.response_format, 'wav');
@@ -289,7 +290,9 @@ async function failsThenRetries(chapter, failMode, messageRe) {
   assert.ok(['pending', 'ready'].includes(again.status), 'a failed chapter is re-queued');
   assert.strictEqual((await pollStatus(chapter, ['ready', 'failed'])).status, 'ready', 'retry succeeds');
   await pollStatus(chapter + 1, ['ready', 'failed']); // drain the one-ahead
-  const left = fs.readdirSync(path.join(process.env.DATA_DIR, 'tts-cache')).filter((n) => n.startsWith('.tmp-') || n.endsWith('.part'));
+  const temps = () => fs.readdirSync(path.join(process.env.DATA_DIR, 'tts-cache')).filter((n) => n.startsWith('.tmp-') || n.endsWith('.part'));
+  let left = temps();
+  for (const end = Date.now() + 3000; left.length && Date.now() < end; left = temps()) await new Promise((r) => setTimeout(r, 20)); // FILETUBE_TTS_WORK_KEEP_MS
   assert.deepStrictEqual(left, [], 'no temp left behind');
   return lines[0];
 }
