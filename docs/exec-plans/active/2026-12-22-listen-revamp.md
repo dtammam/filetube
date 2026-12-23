@@ -226,3 +226,6 @@ iOS app (no build needed).
   - Two-page taps (adversary W4): the turning mask took the press over one page; probe mode `spread` (real mouse, Chromium and
     WebKit 7/7; the old CSS fails it). A caught voice turn put back (adversary W5) suspends following.
   - Unbound tests (adversary W7): the four named mutants now go red. Security S1, S3 and S4 taken; S2 is older, ROADMAP.
+- Mutants after the fixes (git archive of ab89037f + the tests of the next commit): 70 of 70 red (the 38 from W4 and 32 for
+  round 1). The first run left 3 green: two were test gaps, now bound (leaving on the last step before a start; the left page
+  of the next two), one had lost its anchor.

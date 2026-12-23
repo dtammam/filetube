@@ -17,7 +17,7 @@ const RA = require('../../public/js/read-along.js');
 const W = 400;
 const HTML = fs.readFileSync(path.join(__dirname, '../../public/read.html'), 'utf8');
 const CH = [
-  '<h1 data-page="0">Alpha</h1><p data-page="0" id="a1">First paragraph.</p><blockquote><p data-page="0" id="a2">A quoted line.</p></blockquote><p data-page="0,1" id="a3">This one runs over the foot of the page and ends on the next.</p><p data-page="1" id="a4">With a <a href="c1.xhtml">link</a> inside.</p><p data-page="3" id="a5">Three pages on.</p>',
+  '<h1 data-page="0">Alpha</h1><p data-page="0" id="a1">First paragraph.</p><blockquote><p data-page="0" id="a2">A quoted line.</p></blockquote><p data-page="0,1" id="a3">This one runs over the foot of the page and ends on the next.</p><p data-page="1" id="a4">With a <a href="c1.xhtml">link</a> inside.</p><p data-page="2" id="a45">Two pages on.</p><p data-page="3" id="a5">Three pages on.</p>',
   '<h1 data-page="0">Beta</h1><p data-page="0" id="b1">Second chapter.</p><p data-page="1" id="b2">Its next page.</p><figure data-page="1" id="b3"></figure>',
 ];
 const PAGES = [4, 2];
@@ -56,7 +56,7 @@ async function mount({ admin = true, paneW = W, spine = 2, blocks = T, ...rest }
   Object.defineProperty(d.getElementById('reader-pane'), 'clientWidth', { value: paneW });
   Object.defineProperty(d.getElementById('reader-pane'), 'clientHeight', { value: 700 });
 
-  const log = { jumps: [], turns: 0, posts: [], player: [] };
+  const log = { jumps: [], turns: 0, posts: [], player: [], polls: 0 };
   const rends = [];
   const rectsFor = (el, share) => {
     const holder = el.closest('[data-page]') || el.querySelector('[data-page]');
@@ -126,6 +126,8 @@ async function mount({ admin = true, paneW = W, spine = 2, blocks = T, ...rest }
   global.fetch = async (u, o) => {
     const url = String(u); const m = /\/tts\/(\d+)\/blocks/.exec(url);
     if (o && o.method && o.method !== 'GET') log.posts.push(`${o.method} ${url}`);
+    if (/\/status$/.test(url)) log.polls += 1;
+    if (m && rest.blocksHeld) await rest.blocksHeld;
     if (url === '/api/books/tts/config') return json({ available: true });
     if (url === '/api/books/b1') return json({ id: 'b1', title: 'Book', format: 'epub', size: 1, spine: Array(spine).fill({}) });
     if (m) return json((blocks[Number(m[1])] || T[1]).blocks);
@@ -416,9 +418,24 @@ test('a Listen left behind never starts: not in another book, not in the same on
   h.view.destroy();
   h.view.init(h.d.getElementById('view-root'));
   await until(() => !h.d.getElementById('reader-listen-btn').hidden, 'the reader again'); await h.rest();
+  await wait(1100);
+  const polls = h.log.polls;
+  await wait(1200);
+  assert.strictEqual(h.log.polls, polls, 'and it stops asking');
   st = 'ready'; await wait(1200);
   assert.deepStrictEqual(h.log.player.filter((x) => x[0] === 'load'), []);
   h.click('#reader-listen-btn'); await h.loaded(0); // and the new view is not blocked by the old one
+});
+
+test('left on the very last step (the timings on their way): nothing starts', async () => {
+  let release;
+  const h = await reader({ blocksHeld: new Promise((r) => { release = r; }) });
+  h.click('#reader-listen-btn'); await wait(100);
+  h.view.destroy();
+  h.view.init(h.d.getElementById('view-root'));
+  await until(() => !h.d.getElementById('reader-listen-btn').hidden, 'the reader again'); await h.rest();
+  release(); await wait(100);
+  assert.deepStrictEqual(h.log.player.filter((x) => x[0] === 'load'), []);
 });
 
 test('Re-record while a chapter prepares: it does not start on its own afterwards', async () => {
@@ -443,9 +460,12 @@ test('two pages: the voice on the right-hand page turns nothing; past it, one or
   await h.at(startOf(0, 'a4') + 1); await wait(100);
   assert.strictEqual(place(), at0, 'page two is on the screen');
   const jumps = h.log.jumps.length;
-  await h.at(startOf(0, 'a5') + 1);
+  await h.at(startOf(0, 'a45') + 1);
   await until(() => place() !== at0, 'the turn'); await h.rest();
-  assert.strictEqual(h.log.jumps.length, jumps, 'a turn, not a jump: page four is on the next two');
+  const at1 = place();
+  await h.at(startOf(0, 'a5') + 1); await wait(100);
+  assert.strictEqual(place(), at1, 'page four is beside page three');
+  assert.strictEqual(h.log.jumps.length, jumps, 'a turn, not a jump: page three is on the next two');
   assert.strictEqual(h.chip(), '');
 });
 
