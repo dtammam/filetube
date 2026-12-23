@@ -50,7 +50,7 @@ const SAVE = {
   'home-continue-watching-check': [D, 'all'], 'tv-continue-watching-check': [D, 'all'],
   'home-continue-listening-check': [D, 'all'], 'home-continue-reading-check': [D, 'all'],
   'scan-interval-select': [S, 'all'], 'prune-missing-check': [S, 'all'], 'chapter-snap-leadin-select': [S, 'all'],
-  'scan-now-btn': ['/api/scan', 'all'], 'clear-cache-btn': ['/api/cache/clear', 'all'],
+  'scan-now-btn': ['/api/scan', 'all'], 'clear-cache-btn': ['/api/cache/clear', 'all'], 'clear-narration-btn': ['/api/cache/clear-narration', 'all'],
   'cache-age-select': [S, 'all'], 'cache-cap-input': [S, 'all'],
   'engine-channel-bundled': ['/api/ytdlp/engine', 'admin'], 'engine-channel-stable': ['/api/ytdlp/engine', 'admin'], 'engine-channel-nightly': ['/api/ytdlp/engine', 'admin'],
   'engine-autoupdate-check': ['/api/ytdlp/engine', 'admin'], 'save-comments-check': ['/api/ytdlp/engine', 'admin'], // v1.394.0 (R7)

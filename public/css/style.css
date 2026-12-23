@@ -8120,8 +8120,10 @@ body[data-view="home"] .modern-select { display: inline-flex; }
     .pt-rig.is-top { z-index: var(--reader-z-top); pointer-events: auto; }
     .pt-rig--clip { overflow: hidden; }
     .pt-slot { overflow: hidden; }
-    .pt-mask { position: absolute; left: 0; top: 0; width: var(--pt-mb); height: var(--pt-mb); overflow: hidden; transform-origin: 0 0; will-change: transform; }
+    .pt-mask { position: absolute; left: 0; top: 0; width: var(--pt-mb); height: var(--pt-mb); overflow: hidden; transform-origin: 0 0; will-change: transform; pointer-events: none; }
     .pt-inner { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }
+    /* the mask is bigger than its page and lies over the other one in a two-page view: only the page in it takes a press */
+    .pt-rig.is-top .pt-inner:not(.pt-inner--back) { pointer-events: auto; }
     /* the leaf's back: painted ahead and faded in (never hidden), and never a hit target - a press goes to
        the page under it (and a turn in flight is caught there) */
     .pt-inner--back { will-change: transform, opacity; pointer-events: none; opacity: 0; }
@@ -8148,61 +8150,62 @@ body[data-view="home"] .modern-select { display: inline-flex; }
     .pt-stack--left[data-layers="6"] { box-shadow: var(--reader-edge-l1) var(--pt-edge-a), var(--reader-edge-l2) var(--pt-edge-b), var(--reader-edge-l3) var(--pt-edge-a), var(--reader-edge-l4) var(--pt-edge-b), var(--reader-edge-l5) var(--pt-edge-a), var(--reader-edge-l6) var(--pt-edge-b), var(--reader-stack-drop); }
     .pt-stack--left[data-layers="7"] { box-shadow: var(--reader-edge-l1) var(--pt-edge-a), var(--reader-edge-l2) var(--pt-edge-b), var(--reader-edge-l3) var(--pt-edge-a), var(--reader-edge-l4) var(--pt-edge-b), var(--reader-edge-l5) var(--pt-edge-a), var(--reader-edge-l6) var(--pt-edge-b), var(--reader-edge-l7) var(--pt-edge-a), var(--reader-stack-drop); }
 
-/* ---- v1.39.0: in-reader now-playing bar (book narration) -------------------
-   The shared player mounts FULL into #player-slot here (not docked), so its
-   control bar renders as the transport; reader-owned prev/next CHAPTER buttons
-   flank it, with a cover + chapter label. In style.css (not a page-local
-   <style>) so it survives SPA #view-root swaps. */
+/* ---- v1.417.0: the reader's listening bar (was v1.39.0's now-playing bar) ----
+   Two rows: what is being read, then speed / previous paragraph / play / next paragraph / sleep, with the chapter's
+   progress as a line on the top edge. In style.css (not a page-local <style>) so it survives SPA #view-root swaps.
+   read.js sizeReader() measures it and keeps the page above it. */
 .reader-nowplaying {
   position: fixed;
   left: 0;
   right: var(--scroll-lock-gap, 0px); /* v1.341.2: clear of a scroll lock's padded gap */
-  bottom: 0;
+  bottom: var(--mobile-bottom-nav-h, 0px); /* above the bottom bar, whichever shape it has; the var carries the safe area */
   z-index: var(--z-chip); /* above .bottom-nav (--z-nav), below #player-dock (--z-dock)/modals */
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-5) calc(var(--space-3) + env(safe-area-inset-bottom));
   background: var(--header-bg);
-  border-top: 1px solid var(--separator);
-  box-shadow: var(--shadow);
+  border-top: var(--hairline) solid var(--separator);
 }
 .reader-nowplaying[hidden] { display: none; }
-.reader-np-info { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.reader-np-track { height: var(--space-1); background: var(--separator); }
+/* the line scales by --p (read.js writes the chapter's played fraction as DATA) */
+.reader-np-fill {
+  height: 100%;
+  background: var(--progress);
+  transform: scaleX(var(--p, 0));
+  transform-origin: left center;
+}
+.reader-np-body { max-width: calc(var(--space-16) * 17); margin: 0 auto; }
+.reader-np-info {
+  display: flex; align-items: center; gap: var(--space-4); min-width: 0;
+  padding: var(--space-4) var(--space-6) 0;
+}
 .reader-np-art { display: flex; flex: none; }
 .reader-np-art:empty { display: none; }
 .reader-np-chapter {
-  font-size: var(--fs-xs); color: var(--ink-2);
+  flex: 1 1 auto; min-width: 0;
+  font: var(--t-callout); color: var(--ink-1);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.reader-np-transport { display: flex; align-items: center; gap: var(--space-4); }
-/* Chapter prev/next reuse the app's beveled .pc-btn (like #pp-btn) and draw
-   their skip-to-track glyph in CSS -- NOT the U+23EE/U+23ED emoji-presentation
-   codepoints iOS renders as blue color emoji. Matches .pp-icon-play's approach
-   (a border-triangle) with an added bar, the classic "prev/next track" mark. */
-.reader-np-btn { flex-shrink: 0; }
-.reader-np-btn:disabled { opacity: 0.35; cursor: default; }
-.reader-np-ico { position: relative; display: block; width: 15px; height: 14px; }
-/* NB: #reader-np-next/#reader-np-prev are IDs on the buttons -- the glyphs
-   never rendered while these were written as .class selectors (v1.39.1). */
-#reader-np-next .reader-np-ico::before {
-  content: ''; position: absolute; top: 0; left: 0;
-  border-style: solid; border-width: 7px 0 7px 11px;
-  border-color: transparent transparent transparent currentColor;
+.reader-np-left { flex: none; font: var(--t-meta); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.reader-np-transport {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: var(--space-1) var(--space-5) var(--space-3);
 }
-#reader-np-next .reader-np-ico::after {
-  content: ''; position: absolute; top: 0; left: 12px; width: 3px; height: 14px; /* token-exempt: positional geometry (Stop A Batch A) */
-  background: currentColor;
+#reader-np-speed, #reader-np-sleep { min-width: calc(var(--space-16) + var(--space-8)); } /* equal ends keep play in the middle */
+#reader-np-speed .ui-btn__label { font-variant-numeric: tabular-nums; }
+#reader-np-play { background: var(--ink-1); color: var(--surface-1); }
+/* The shared player is mounted here for its media element only; the bar's own controls drive it. */
+.reader-player-slot { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+/* "Back to the voice" / "Read from here", over the page's foot and above the tap zones. */
+.reader-voice {
+  position: absolute; left: 0; right: 0; bottom: var(--space-6); z-index: var(--z-chip);
+  display: flex; justify-content: center;
+  pointer-events: none;
 }
-#reader-np-prev .reader-np-ico::before {
-  content: ''; position: absolute; top: 0; right: 0;
-  border-style: solid; border-width: 7px 11px 7px 0;
-  border-color: transparent currentColor transparent transparent;
+.reader-voice[hidden] { display: none; }
+.reader-voice > * { pointer-events: auto; box-shadow: var(--shadow-overlay); }
+@media (min-width: 769px) {
+  .reader-nowplaying { bottom: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
 }
-#reader-np-prev .reader-np-ico::after {
-  content: ''; position: absolute; top: 0; right: 12px; width: 3px; height: 14px; /* token-exempt: positional geometry (Stop A Batch A) */
-  background: currentColor;
-}
+
 /* v1.73 (Dean ruling 6): Prev/Next TRACK buttons in the player's control
    bar - the reader-np glyph technique (CSS triangle + bar, never emoji
    codepoints) on neutral track-nav classes. [hidden] by default; v1.133
@@ -8230,93 +8233,10 @@ body[data-view="home"] .modern-select { display: inline-flex; }
   content: ''; position: absolute; top: 0; right: 12px; width: 3px; height: 14px; /* token-exempt: positional geometry (the reader-np glyph, v1.73 copy) */
   background: currentColor;
 }
-/* Full view only: the dock's mini bar and the reader's narration bar never
-   show them (the reader has its own chapter prev/next). */
-#player-dock #track-prev-btn, #player-dock #track-next-btn,
-.reader-nowplaying #track-prev-btn, .reader-nowplaying #track-next-btn { display: none; }
+/* Full view only: the dock's mini bar never shows them. */
+#player-dock #track-prev-btn, #player-dock #track-next-btn { display: none; }
 /* The .pc-btn base display (inline-flex) would beat [hidden] - the v1.44
    bottom-nav-item lesson, enforced once for the app by ui.css's global [hidden] rule. */
-
-.reader-player-slot { flex: 1; min-width: 0; }
-/* Compact the FULL audio host into the bar: hide the cover art / video element /
-   glyphs / video-only buttons; keep play/pause + scrub + time (+ speed). */
-.reader-nowplaying #media-player,
-.reader-nowplaying #audio-bg-art,
-.reader-nowplaying .art-play-glyph,
-.reader-nowplaying #audio-visualizer,
-.reader-nowplaying #skip-controls,
-.reader-nowplaying #speed-badge,
-.reader-nowplaying #fs-btn,
-.reader-nowplaying #pip-btn,
-.reader-nowplaying #cc-btn,
-.reader-nowplaying #mute-btn,
-.reader-nowplaying #vol-bar { display: none !important; }
-.reader-nowplaying .player-container {
-  width: 100%; height: auto; aspect-ratio: auto; margin: 0;
-  background: none; border: none; border-radius: 0;
-}
-/* Kill the 40px control-strip padding the base `#player-wrapper:not(
-   .audio-expanded)` reserves for its ABSOLUTELY-positioned bar. In the reader
-   we make the bar `position:static`, so that reservation is just an empty band
-   BELOW the controls -- it left the slot ~80px tall with the controls at the
-   top, so the center-aligned ⏮/⏭ landed lower than the bar (Dean: "get the bar
-   in line with the two glyphs"). 2 IDs beat the base rule's 1-ID+class; base
-   (not media-scoped) so it fixes desktop AND mobile in one place. */
-.reader-nowplaying #player-slot #player-wrapper:not(.audio-expanded) {
-  padding-bottom: 0 !important;
-}
-.reader-nowplaying .player-controls {
-  position: static; opacity: 1; transform: none;
-  height: 40px; padding: 0; border-top: none; box-shadow: none; background: none;
-}
-@media (max-width: 768px) {
-  /* Sit above the mobile bottom nav (~54px + safe area). */
-  .reader-nowplaying { bottom: calc(54px + env(safe-area-inset-bottom)); } /* token-exempt: positional geometry (Stop A Batch A) */
-  /* The mounted host is the app's FULL player, which on mobile expands to a
-     TWO-ROW 80px control bar (v1.34.1, `#player-slot .player-controls` above).
-     In the reader bar that is NOT the full-screen player -- collapse it back to
-     ONE compact transport row (matching desktop + the app's docked single-row
-     bar). The reserved cover-art strip is already killed at the base level
-     above (padding-bottom:0), which fixes both form factors. */
-  .reader-nowplaying #player-slot .player-controls {
-    flex-wrap: nowrap;
-    height: var(--size-touch);
-  }
-  .reader-nowplaying #player-slot .player-controls::after {
-    content: none; /* drop the forced scrub/buttons row break */
-  }
-  .reader-nowplaying #player-slot .player-controls .pc-time,
-  .reader-nowplaying #player-slot .player-controls .pc-seek {
-    order: 0; /* undo the scrub-lift; one inline row again */
-  }
-  /* v1.50.5 gate CRITICAL 1: the watch bar's video-site-ish row-2 orders
-     (above, #player-slot-scoped) LEAK into this bar -- the reader mounts
-     #player-slot too -- and flex-sorted the play button behind the scrub
-     row ([0:00][seek][3:45][>][1x]). Reset every remaining bar button (v1.112:
-     seven now that #chapters-btn is gone), not just the ones visible today (a
-     future unhide must not resurrect the leak), with
-     ID selectors: a class reset (1 id) LOSES to the order rules' 2-id
-     specificity. 2 ids + 2 classes beats 2 ids + 1 class. */
-  .reader-nowplaying #player-slot .player-controls #pp-btn,
-  .reader-nowplaying #player-slot .player-controls #mute-btn,
-  .reader-nowplaying #player-slot .player-controls #vol-bar,
-  .reader-nowplaying #player-slot .player-controls #speed-btn,
-  .reader-nowplaying #player-slot .player-controls #cc-btn,
-  .reader-nowplaying #player-slot .player-controls #pip-btn,
-  /* v1.133 gate S2: the track pair gained mobile order pins - reset here
-     too so this list stays the COMPLETE contract its comment promises
-     (display:none keeps them invisible in the reader; this is the belt). */
-  .reader-nowplaying #player-slot .player-controls #track-prev-btn,
-  .reader-nowplaying #player-slot .player-controls #track-next-btn,
-  .reader-nowplaying #player-slot .player-controls #fs-btn {
-    order: 0;
-    margin-left: 0;
-  }
-  /* NB: the reader chassis height that keeps the reading-% bar visible above
-     this bar is set by read.js's sizeReader() (it MEASURES the bar's real
-     height on both form factors) -- not by a CSS px/% guess, which never
-     scaled. See public/js/read.js. */
-}
 
 /* ---- v1.37.4 (Dean's report: Continue-reading row widens the page) ---------
    .main-content is a FLEX ITEM of .app-container; flex items default to

@@ -112,6 +112,11 @@ token-scale-lock.test.js, per the three-place rule):
   `--reader-paper-bg:#f7f4ec --reader-paper-fg:#1c1c1c
   --reader-sepia-bg:#f0e3c9 --reader-sepia-fg:#3a2f20
   --reader-night-bg:#101014 --reader-night-fg:#c8c8d0`
+- v1.417.0 read-along adds the spoken paragraph's tint on the same axis (Dean's
+  pick from three candidates), read by read.js for the epub iframe too:
+  `--reader-paper-spoken:rgba(214, 158, 46, 0.2)
+  --reader-sepia-spoken:rgba(166, 98, 20, 0.2)
+  --reader-night-spoken:rgba(150, 170, 230, 0.17)`
 - The two structurally-coupled layout constants - a NARROW, Dean-ruled
   amendment to "layout geometry stays literal" (each had 4+ in-tree
   copies that had to stay in sync): `--header-h:56px --sidebar-w:230px`.

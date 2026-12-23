@@ -3773,6 +3773,31 @@ function wireStaticControls(signal) {
       }
     }, { signal });
   }
+
+  // v1.417.0 (R11): the narration only, for a voice changed behind the same name; the transcodes stay.
+  const clearNarrationBtn = document.getElementById('clear-narration-btn');
+  if (clearNarrationBtn) {
+    clearNarrationBtn.addEventListener('click', async () => {
+      const yes = await confirmDestructive({
+        title: 'Clear the narration audio?',
+        body: 'This deletes the recorded chapters of every book. Listen records them again in the current voice.',
+        confirmLabel: 'Clear narration',
+      });
+      if (!yes) return;
+      setButtonBusy(clearNarrationBtn, true);
+      let ok = false;
+      let kept = 0;
+      try {
+        const r = await fetch('/api/cache/clear-narration', { method: 'POST' });
+        ok = r.ok;
+        if (ok) { kept = (await r.json()).kept || 0; await loadCacheSize(); }
+      } catch (err) {
+        console.error('Failed to clear the narration audio:', err);
+      }
+      setButtonBusy(clearNarrationBtn, false);
+      if (window.ui) window.ui.toast(ok ? (kept ? 'Narration cleared. A chapter heard just now follows in 10 minutes' : 'Narration cleared') : 'Could not clear the narration', { kind: ok ? 'success' : 'error', doc: document });
+    }, { signal });
+  }
 }
 
 // v1.384.0 (native bridge D9): "Server address" (Settings > Account), shown ONLY inside the iOS app (the host announces
