@@ -173,3 +173,45 @@ test('play and pause during a wait are about the wait', async () => {
   await pass(CP_ASK_EVERY_MS);
   assert.deepStrictEqual(h.on, [['/part/w/2', 0, false]], 'paused: put on, silent');
 });
+
+test('a file that keeps breaking at one place is given up, wherever that is; one that got past it starts counting again', async () => {
+  for (const at of [55, 40.2]) {
+    const h = setup();
+    h.answer = () => ({ status: 'ready', part: null });
+    await h.at(12); await h.breaks(); // the whole chapter is on, from paragraph 1
+    let n = 0;
+    while (h.heard.at(-1) !== 'failed' && n < 20) { n += 1; await h.at(10.1); await h.at(at); await h.breaks(); }
+    assert.ok(n <= 4, `${n} reloads`);
+    h.answer = (b) => ({ status: 'ready', part: null, b });
+    h.chain.transport('play'); await flush();
+    assert.deepStrictEqual(h.on.at(-1), ['', at === 55 ? 50 : 40, true]);
+  }
+  const g = setup();
+  g.answer = () => ({ status: 'ready', part: null });
+  for (const t of [12, 25, 35, 45, 55, 65]) { await g.at(t); await g.breaks(); }
+  assert.ok(!g.heard.includes('failed'), 'a bad network, but the book goes on');
+});
+
+test('a jump that fails after the file on broke: Play fetches the paragraph the voice was in', async () => {
+  const h = setup(partOf(8, 2)); // the chapter's last part
+  await h.at(12);
+  h.answer = () => ({ status: 'failed', part: null });
+  h.chain.goTo(1);
+  await h.breaks(); await pass(2000);
+  assert.strictEqual(h.heard.at(-1), 'failed');
+  h.answer = (b) => ({ status: 'processing', part: partOf(b, 1) });
+  assert.strictEqual(h.chain.transport('play'), true); await flush();
+  assert.deepStrictEqual(h.on, [['/part/w/9', 0, true]]);
+});
+
+test('a part that begins inside a paragraph is lost: asked for again from that very character; back() keeps the next part', async () => {
+  const h = setup({ ...partOf(0, 2), next: { block: 2, char: 90 } });
+  const chars = [];
+  h.answer = (b, c) => { chars.push([b, c]); return { status: 'processing', part: { ...partOf(b, 1), next: { block: 2, char: 180 } } }; };
+  await h.end(); await h.breaks();
+  assert.deepStrictEqual(chars, [[2, 90], [2, 90]]);
+  h.answer = (b, c) => { chars.push([b, c]); return { status: 'processing', part: null }; };
+  h.chain.goTo(7); h.chain.back(); await flush();
+  await h.end();
+  assert.deepStrictEqual(chars.at(-1), [2, 180]);
+});

@@ -207,6 +207,10 @@ iOS app (no build needed).
   chapter went in front of a newer ask; the lock screen and mini player knew nothing of a wait (the player now asks the chain);
   a tap or Previous during a wait was lost; Listen on the part's own first paragraph did not go back to it; a part that would not
   load left the bar dead; a 3 s outage ended the chapter; rules without a test. Suggestions fixed too, but for those in ROADMAP.
+- Release 2 gate r2 @866ee7582b9567ee2853865bf369c94f8d00d51c: qa APPROVED (0 CRITICAL, 0 WARNING, 2 SUGGESTION), security-brief
+  APPROVED (0, 0, 4), adversary CHANGES_REQUESTED (0, 1, 6; its r1 W1-W5 closed): a file that keeps breaking at one place was
+  reloaded for ever (the count of losses was cleared by the clock, not by getting past the place). Fixed with its test, and two
+  suggestions with it: Play after a failed jump off a broken last part; a part still being encoded is never the one evicted.
 - Release 2 mutants (after r1, targeted files): 42, 39 red. The three that stay green change nothing that can be seen: a chapter
   warmed twice (removed and put back), the sleep rule for a wait (a second rule covers it), the reader's `held` at a part's end.
 - W3b / W4: Dean's own yes to R11 by AskUserQuestion. Tests: `reader-read-along` (14, real read.js + page-turn.js +
@@ -275,7 +279,8 @@ iOS app (no build needed).
   row; a stream that breaks resets. So the pieces are asked for with `stream: true`. The export header that turns the fallback
   off also queues one request at a time behind live speech, so it is not used.
 - W6: lib/books/tts-plan.js (pure: pieces, order, parts, timelines) and the works in lib/media/transcode.js. A place in a chapter
-  is (block, character), so a chapter cut differently after a restart still goes on at the right word. One retry per piece for a
+  is (block, character), so a chapter cut differently after a restart goes on at the piece that holds it: nothing is lost, at most a sentence is
+  heard twice (measured by the adversary: 76 and 146 characters). One retry per piece for a
   dropped connection or a 5xx. A chapter that gives way, or fails, keeps its pieces for 10 minutes. The cache key and the finished
   files are unchanged.
 - W7: js/chapter-parts.js owns the chain (it belongs to the player's item, so it survives leaving the reader); the player asks it

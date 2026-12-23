@@ -24,7 +24,8 @@ function createChapterParts(o) {
   let upcoming = null;  // { source, at }: the next source, ready to go on, and the place it begins
   let begun = null;     // the place the file on now begins
   let heard = 0;        // the clock's last word on that file
-  let losses = 0;
+  let losses = 0;       // files that would not load, since the voice last got past the paragraph of one
+  let lostIn = -1;      // that paragraph
   let jumped = false;   // this wait is for a paragraph somebody asked for, not for the next part
   let asking = null;    // the one question in flight, by identity: a newer one makes an older answer nothing
   let timer = null;
@@ -75,7 +76,7 @@ function createChapterParts(o) {
     since = 0;
     retried = false;
     chain.failed = true;
-    if (jumped) { place = after(chain.source); jumped = false; } // what is on goes on where it was, to ITS next part
+    if (jumped) { place = chain.broken ? spot() : after(chain.source); jumped = false; } // what is on goes on where it was, to ITS next part
     if (chain.waiting) { chain.waiting = false; tell('failed'); }
   }
   function swap() {
@@ -99,6 +100,12 @@ function createChapterParts(o) {
     tell('waiting');
     ask();
   }
+  // The start of the paragraph the voice is in, in the file on now.
+  function spot() {
+    const blocks = chain.source.blocks;
+    const on = blocks.filter((b) => b.startSec <= heard).pop();
+    return !(heard > 0) || !on || on === blocks[0] ? begun : { block: on.blockIndex, char: 0 };
+  }
   // The file on now will not load: its part was deleted while the listener paused, or the network or the server went away.
   // No 'ended' ever comes of that, so the paragraph it was in is asked for again (by then maybe the whole chapter).
   function lost() {
@@ -107,9 +114,8 @@ function createChapterParts(o) {
     chain.broken = true;
     if (chain.waiting) return;
     if (heard > 0) chain.wanted = !el.paused;
-    const blocks = chain.source.blocks;
-    const on = blocks.filter((b) => b.startSec <= heard).pop();
-    place = !(heard > 0) || !on || on === blocks[0] ? begun : { block: on.blockIndex, char: 0 };
+    place = spot();
+    lostIn = place.block;
     upcoming = null;
     asking = null;
     losses += 1;
@@ -118,7 +124,7 @@ function createChapterParts(o) {
   function look() {
     if (!alive()) { chain.stop(); return; }
     const el = o.media();
-    if (el && !chain.broken && !el.ended) { heard = el.currentTime; if (heard > 3) losses = 0; }
+    if (el && !chain.broken && !el.ended) { heard = el.currentTime; if (losses && heard > 0 && spot().block > lostIn) losses = 0; }
     if (!place || chain.failed || !el || !Number.isFinite(el.duration)) return;
     if ((el.duration - el.currentTime) / (el.playbackRate || 1) < CP_ASK_AHEAD_SEC) ask();
   }
@@ -140,6 +146,7 @@ function createChapterParts(o) {
   chain.goTo = (block) => {
     place = { block, char: 0 };
     jumped = true;
+    losses = 0;
     upcoming = null;
     asking = null;
     since = 0;

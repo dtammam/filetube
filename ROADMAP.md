@@ -467,7 +467,12 @@
   the chapter; (3) synthesis waits while a yt-dlp download runs, for a speech server too, though that costs this machine nothing;
   (4) a sentence-level highlight: the finished chapter keeps where each piece begins (`cuts` in blocks.json);
   (5) two people who keep asking for different chapters in turn can keep each other's from getting on (let the first pieces of an
-  ask finish before it gives way again); (6) moving the lock screen's scrubber during a wait moves the ended part, not the voice.
+  ask finish before it gives way again); (6) moving the lock screen's scrubber during a wait moves the ended part, not the voice;
+  (7) gate r2, all rare: one lost answer (a wifi change) while a NEW chapter is prepared ends the listen, as in v1.417.0, and that
+  first wait ends after 2 minutes even behind another chapter (`pollTtsReady`: treat both as the chain does); a chapter asked for
+  during a download waits for the one being made; one that gave way goes ahead of the second of two newer asks; a killed ffmpeg
+  that never closes keeps its encode slot (reject after a grace period); one member can keep both encode slots busy; a WAV whose
+  header says 0 bytes of data is refused when its sound is silence; no test for: no yield in a download, the 100-part limit.
 - [ ] **Read-along follow-ups (v1.417.0)** _(2026-12-22)_: (1) word-by-word highlight: needs word timing from the TTS server
   (the paragraph is the unit today); (2) leave the reader while it reads: the voice plays on in the mini player to the
   chapter's end and stops there (the next chapter is the reader's to start), and on coming back the highlight returns only when
