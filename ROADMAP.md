@@ -470,7 +470,15 @@
   cancels, so a form control named `hasAttribute` around a link defeats it (scripts stay blocked): use the prototype's method;
   (5) `GET /api/books/:id/tts/:spineIndex/status` has no visibility check (it answers recorded or not for a known id);
   (6) unbound rules left from the adversary's S6: one jump per paragraph, a tap that only drops a selection, the iOS
-  selection long press.
+  selection long press; and from round 2: a press while a page turns, the mark in a newly loaded view, the bar's ready gate, the
+  `step` check (a Listen on a picture page must not skip ahead), the arrow rule's scope (books only, never music), a caught turn
+  that lands, `follow()`'s idle check, the sleep scope at an end, the requeue's duplicate check;
+  (7) sleep timer edges (gate r2, rare): the 1 s hold after a stop also pauses a song started within that second (tie it to the
+  item it stopped); a play within 5 minutes of a timer that ran out after the book's LAST chapter is refused once; Next tapped
+  just before the time runs out lets the prepared chapter start; a page frozen for hours in the gap may start on its return;
+  (8) write `durationSec: null` with an engine failure, so a replaced EPUB's old "nothing to read" cannot make a real chapter be
+  skipped; (9) repeated clears restart one chapter ahead of other books' (use push, not unshift); (10) the shortcuts dialog
+  still lists the arrows as Back / Forward 5 seconds, which is not so in a book being read.
 - [ ] **TTS server follow-ups (v1.416.0)** _(2026-12-22)_: (1) a voice picker in Settings fed by the server's voice list
   (Kokoro: `GET /v1/audio/voices`), replacing the env-only voice; (2) split a paragraph over 4096 characters into
   several requests and join the WAVs, so a long paragraph does not fail its chapter on OpenAI itself; (3) gate r2
@@ -1044,6 +1052,8 @@ Kept verbatim for the record - the full release story lives in Shipped below.
   served in the last 10 minutes is spared and made again at its first Listen after that.
 - Measured (scripts/read-along-probe.js, Chromium and WebKit): 0 blank frames on a followed turn or jump; the tint moves no
   line of text.
+- Gate: adversary + qa + security-brief, r1 13 warnings (the sleep timer and page moves around a chapter's end, a Listen left
+  behind, picture chapters, two-page taps, a clear mid-recording), all fixed; all APPROVED r2 @2fc4053a. Suggestions in Planned.
 
 ### v1.416.1 - The Listen button is there whenever your TTS server is set up (2026-12-22)
 

@@ -4,9 +4,9 @@ harness: v2 · full
 branch: feat/v1.417.0-listen-follow-along
 anchor: outcome
 status: Building
-next: release 1 gate round 2, then release v1.417.0
+next: release v1.417.0, then W5
 design: Dean, 2026-12-22 (intake: "pages turn in alignment with the text being played", "pick a line on the page", "a revamp", "not a super premium experience"); Root rulings below
-gate: release 1 r1 CHANGES_REQUESTED (13 warnings, all fixed), r2 running
+gate: release 1 APPROVED r2 @2fc4053ab83a9cea21fccf42c1680e4d89301fb8 (adversary, qa, security-brief)
 builder: smart
 ---
 
@@ -226,6 +226,12 @@ iOS app (no build needed).
   - Two-page taps (adversary W4): the turning mask took the press over one page; probe mode `spread` (real mouse, Chromium and
     WebKit 7/7; the old CSS fails it). A caught voice turn put back (adversary W5) suspends following.
   - Unbound tests (adversary W7): the four named mutants now go red. Security S1, S3 and S4 taken; S2 is older, ROADMAP.
-- Mutants after the fixes (git archive of ab89037f + the tests of the next commit): 70 of 70 red (the 38 from W4 and 32 for
+- Mutants after the fixes (git archive of ab89037f + the tests of the next commit): 69 of 69 red (the 38 from W4 and 31 for
   round 1). The first run left 3 green: two were test gaps, now bound (leaving on the last step before a start; the left page
   of the next two), one had lost its anchor.
+- Gate: APPROVED r2 @2fc4053ab83a9cea21fccf42c1680e4d89301fb8 - security-brief. 0 CRITICAL, 0 WARNING, 2 SUGGESTION: S1, S3, S4 fixed; one clear restarts the running chapter at most once, the queue stays one entry per chapter, a one-book clear never discards another book's recording (it can delay it); a durationSec 0 can outlive its cause (code reading only; nothing was run).
+- Gate: APPROVED r2 @2fc4053ab83a9cea21fccf42c1680e4d89301fb8 - qa. 0 CRITICAL, 0 WARNING, 5 SUGGESTION: qa W1-W6 and S1-S5 closed, the adversary's W1 / W4 / W5 fixes read and probed correct, no regression found for other media; left: a play within 5 minutes of a timer that ran out with no chapter coming is stopped once, and a Next tapped just before the timer still starts its chapter.
+- Gate: APPROVED r2 @2fc4053ab83a9cea21fccf42c1680e4d89301fb8 - adversary. 0 CRITICAL, 0 WARNING, 5 SUGGESTION: W1-W7 closed by re-run repros; a clear mid-recording loses no job, loops on nothing and leaves no row for a pruned book; masks, PDF two-page landings and caught turns unchanged; 29 of 44 seat mutants red. Left: the 1 s sleep window also refuses the first play of other media, and an armed timer missed by more than 5 minutes lets the next chapter start by itself.
+- Release 1 close-out: `git diff --name-only 2fc4053a..HEAD` = ROADMAP.md and this plan (bookkeeping only, no seat re-check;
+  the version, ledger and device checks were in the reviewed tree). The fixes' own test runs were the pre-commit suite (Node
+  22) and targeted files; the full suite on Node 22 and 24 over the final code is the PR's CI, required green before the merge.
